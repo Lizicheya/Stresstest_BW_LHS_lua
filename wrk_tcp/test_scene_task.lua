@@ -174,6 +174,32 @@ check(proto == "troopSpeedUp", "行军中的部队可加速", proto)
 check(args.id == 90001, "加速目标为行军中部队", args.id)
 check(args.items2use[def.DEFAULT.speed_up_item] == 1, "使用加速道具 230004", args.items2use and args.items2use[def.DEFAULT.speed_up_item])
 
+-- 4.1) 部队还在外:同编队再派兵要挡住(否则服务器回 575 或沿用旧部队,目标不变)
+local bp, bargs = ctx:step_attack_monster({})
+check(bp == nil and type(bargs) == "table" and bargs.err == "TROOP_BUSY",
+    "部队在外时挡住打怪派兵(不产包)", tostring(bp) .. "/" .. tostring(bargs and bargs.err))
+check(type(bargs) == "table" and bargs.troop_id == 90001,
+    "TROOP_BUSY 指向本编队那支部队", bargs and bargs.troop_id)
+
+-- 4.2) 记录超过 troop_busy_max 且视野看不到:放行,避免回城推送丢失时永久卡死
+ctx.formation_troops[1].at = os.time() - (def.DEFAULT.troop_busy_max + 10)
+local bp2 = ctx:step_attack_monster({})
+check(bp2 ~= nil, "陈旧记录超时后放行(不再永久挡住)", tostring(bp2))
+ctx:set_formation_troop(1, 90001)   -- 恢复记录给后面的用例
+
+-- 4.3) 部队已经走回主堡旁,但 status 还留在 MARCHING(真机就是这样):
+--      位置在主堡附近 + 停留够久 => 判为已回家,不再挡派兵。
+--      反过来说,刚派出去(位置也贴主堡)时不能立刻判回家,否则会重复 addTroop
+local near = { id = 90001, status = def.SceneObjStatusType.MARCHING,
+               curX = ctx.castle_x + 0.5, curY = ctx.castle_y + 0.5 }
+check(ctx:is_troop_out(near, 90001) == true, "刚贴到主堡旁:仍按在外处理(可能刚出发)")
+ctx.home_pos_at[tostring(90001)].since = os.time() - (def.DEFAULT.troop_home_secs + 1)
+check(ctx:is_troop_out(near, 90001) == false, "在主堡旁停留够久:判为已回家(不再挡派兵)")
+-- 远一点(隔一格)仍算在外:真机上卡死的部队就停在主堡对角格
+local far = { id = 90001, status = def.SceneObjStatusType.MARCHING,
+              curX = ctx.castle_x + 1.5, curY = ctx.castle_y + 1.5 }
+check(ctx:is_troop_out(far, 90001) == true, "主堡对角方向那格仍算在外", "range=" .. def.DEFAULT.troop_home_range)
+
 ----------------------------------------------------------------------
 -- 5) 迁城
 ----------------------------------------------------------------------
@@ -191,6 +217,10 @@ check(ctx.castle_x == mv_x and ctx.castle_y == mv_y, "迁城成功后本地坐�
 -- 6) 采集
 ----------------------------------------------------------------------
 print("==== 6. 采集 ====")
+-- 第 3 节出征的 90001 仍登记为 MARCHING:同编队再派兵会被挡,
+-- 这里先模拟「部队已回城」(真正的 syncRemoveSelfTroop 推送,闸门只认这个证据)
+sd:on_troop_remove({ id = 90001 })
+check(ctx:block_if_troop_busy({ formation_id = 1 }) == nil, "部队回城后不再挡派兵")
 ctx.found = nil
 proto, args = ctx:step_collect_res({ res_obj_id = def.RES_CFG.WOOD })
 print("  -> " .. dump_proto(proto, args))
@@ -352,6 +382,117 @@ else
             string.format("真实链路 encode %s ok", tostring(r[1])), packed)
     end
 end
+
+----------------------------------------------------------------------
+-- 10) 攻击模式开关(find / aoi)
+--     开关本身是全局的,这里只验证「解析优先级」与「分发是否走对链路」:
+--       入参 > WRK_ATTACK_MODE > WRK_TEST_MODE > config.attack_mode > 缺省
+----------------------------------------------------------------------
+print("==== 10. 攻击模式开关 ====")
+
+-- 直接测 resolve:显式入参优先
+local m1, s1 = def.resolve_attack_mode("aoi")
+check(m1 == "aoi" and s1 == "入参", "resolve:显式入参优先", m1 .. "/" .. tostring(s1))
+local m2 = def.resolve_attack_mode("FIND")
+check(m2 == "find", "resolve:大小写不敏感(FIND -> find)", m2)
+local m3 = def.resolve_attack_mode("bogus")
+check(m3 ~= "bogus", "resolve:非法值被忽略", m3)
+
+-- 未设任何环境变量时,应落到 config.attack_mode(工程里当前是 aoi)或缺省
+local m4, s4 = def.resolve_attack_mode()
+check(m4 == "aoi" or m4 == "find", "resolve:总能给出合法模式", m4)
+check(s4 == "config.attack_mode" or s4 == "缺省" or s4 == "WRK_ATTACK_MODE"
+    or s4 == "WRK_TEST_MODE", "resolve:来源可解释", s4)
+
+-- 分发:attack_mode=find 时 step_attack 走 findSceneObj
+local sd3 = sync_mod.new()
+sd3:handle_sync_login_data(LOGIN)
+local ctx3 = scene.get(sd3)
+ctx3.enter_scene, ctx3.set_aoi = true, true
+ctx3.sync_data = sd3
+local pf = ctx3:step_attack({ attack_mode = "find" })
+check(pf == "findSceneObj", "step_attack(find):先搜怪", pf)
+check(ctx3.attack_mode == "find", "step_attack 记录了本次模式", ctx3.attack_mode)
+
+-- 分发:attack_mode=aoi 时 step_attack 走 AOI 链路(AOI 未就绪 -> setAoiPos 重扫或 nil)
+local sd4 = sync_mod.new()
+sd4:handle_sync_login_data(LOGIN)
+local ctx4 = scene.get(sd4)
+ctx4.enter_scene, ctx4.set_aoi = true, true
+local pa, aa = ctx4:step_attack({ attack_mode = "aoi" })
+check(ctx4.attack_mode == "aoi", "step_attack(aoi) 记录了本次模式", ctx4.attack_mode)
+check(pa == nil or pa == "setAoiPos" or pa == "addTroop" or pa == "findSceneObj",
+    "step_attack(aoi):产出 aoi 链路请求或空等", tostring(pa))
+
+-- xlsx 入口注册(SceneTask.attack)
+local pkt = { attackMode = "find" }
+local ok_call, proto_call = pcall(scene.call, "attack", sd4, pkt)
+check(ok_call, "SceneTask.attack 可分发", proto_call)
+check(proto_call == nil or type(proto_call) == "string", "SceneTask.attack 返回协议名或 nil", proto_call)
+
+----------------------------------------------------------------------
+print("==== 11. 出征带兵数量(不能只带 1/3 上限) ====")
+
+-- 求和工具:sproto map 形态 { [兵种id] = 数量 }
+local function sum_army(t)
+    local n = 0
+    for _, v in pairs(t or {}) do n = n + (tonumber(v) or 0) end
+    return n
+end
+
+-- 11a 真机回归:账号只有 1 个兵种(230018 有 7.8 万),带兵上限属性 487 = 4000+
+-- 旧实现按「配置兵种数 3」均分 → 4000/3-5 = 1328,再叠加 attr 未启用时 1500/3-5 = 495
+local LOGIN_ONE_KIND = {
+    serverTime = 1700000000,
+    serverOpenTime = 1700000000 - 86400 * 10,
+    world = { castleX = 700, castleY = 300, scenes = { [35338588258304] = 10119 } },
+    army = { [230018] = 78450 },
+    hero = { [63503] = { heroCfgId = 63503, lv = 50 } },
+    city = { [1001] = { id = 1001, buildCfgId = 100, lv = 22 } },
+    lordKillNormalMonsterStat = {},
+    attribute = { [487] = 4200 },          -- 带兵上限
+}
+local sd_a = sync_mod.new()
+sd_a:handle_sync_login_data(LOGIN_ONE_KIND)
+local ctx_a = scene.get(sd_a)
+check(ctx_a:get_troop_capacity("battle") == 4200, "带兵上限取自属性 487(4200)",
+    ctx_a:get_troop_capacity("battle"))
+
+local army_a = ctx_a:build_army_info("battle")
+print("  -> 单兵种 army=" .. tostring(army_a[230018]))
+check(sum_army(army_a) > 4000, "单兵种出征带满上限(不再只有 495)", sum_army(army_a))
+check(army_a[230018] <= 4200, "不超过带兵上限", army_a[230018])
+check(army_a[230018] == 4195, "单兵种 = 上限-5 的余量", army_a[230018])
+
+-- 11b 三兵种:总量应按实际上限均分,而不是被「三等分后再各自减 5」吃掉
+local sd_b = sync_mod.new()
+sd_b:handle_sync_login_data(LOGIN)         -- 8000/5000/3000 三种兵
+sd_b.attributes[487] = 9000
+local ctx_b = scene.get(sd_b)
+local army_b = ctx_b:build_army_info("battle")
+check(sum_army(army_b) == 8995, "三兵种合计 = 上限-5", sum_army(army_b))
+check(count_entries(army_b) == 3, "三个兵种都参与", count_entries(army_b))
+
+-- 11c 兵力不足:总量 = 实际拥有总数,不能超过
+local sd_c = sync_mod.new()
+sd_c:handle_sync_login_data(LOGIN)
+sd_c.attributes[487] = 100000
+local ctx_c = scene.get(sd_c)
+local army_c = ctx_c:build_army_info("battle")
+check(sum_army(army_c) == 16000, "带兵上限 > 拥有兵力时只带拥有的(8000+5000+3000)",
+    sum_army(army_c))
+
+-- 11d 属性表缺失:退回 scene_def 的 capacity_battle 默认值
+local sd_d = sync_mod.new()
+sd_d:handle_sync_login_data(LOGIN)
+sd_d.attributes[487] = nil
+local ctx_d = scene.get(sd_d)
+check(ctx_d:get_troop_capacity("battle") == def.DEFAULT.capacity_battle,
+    "属性缺失时退回 capacity_battle", ctx_d:get_troop_capacity("battle"))
+
+-- 11e 显式指定上限(total_capacity 优先级最高,调试用)
+check(sum_army(ctx_b:build_army_info("battle", { total_capacity = 600 })) == 595,
+    "total_capacity 覆盖生效(600-5)", sum_army(ctx_b:build_army_info("battle", { total_capacity = 600 })))
 
 print(string.format("\n==== 结果: PASS %d / FAIL %d ====", pass, fail))
 if fail > 0 then os.exit(1) end

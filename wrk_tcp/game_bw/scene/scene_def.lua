@@ -189,6 +189,102 @@ M.OBJ_TYPE = {
 }
 
 ----------------------------------------------------------------------
+-- 二.五、AOI 视野选目标的分类与参数
+--
+-- 客户端在沙盘里拿不到视野外的对象:setAoiPos 之后由服务器用
+-- syncAoiUpdateData1~5 分片推送当前视野内的 ComSceneObj(可能还有
+-- syncAddSceneObj / syncUpdateSceneObj / syncRemoveSceneObj 增量)。
+-- 因此「在附近范围内找目标」= 在 scene_aoi 对象池里筛,而不是调 findSceneObj。
+--
+-- 分类依据(不硬编码 type,而是按子结构嗅探,协议里没给 SceneObjType 枚举):
+--   带 castle 子表 -> 主堡; 带 troop 子表 -> 部队; 其余按 type 判怪/资源点。
+-- 嗅探到的 type 会被 scene_aoi 记住,下次同 type 的对象(简化包 ComSceneObj5
+-- 没有 castle/troop 字段)也能正确归类。
+----------------------------------------------------------------------
+
+-- 目标分类名(scene_aoi.classify 的返回值,也是权重表的键)
+M.TARGET_TYPE = {
+    MONSTER = "monster",
+    BOSS    = "boss",
+    CASTLE  = "castle",
+    TROOP   = "troop",
+    RES     = "res",
+}
+
+-- 类型遍历顺序(固定顺序保证随机结果可复现)
+M.TARGET_TYPE_ORDER = { "monster", "boss", "castle", "troop", "res" }
+
+-- 可作为「出征攻击」目标的分类:资源点是采集用的,默认不参与攻击选靶
+M.AOI_ATTACK_TYPES = {
+    monster = true,
+    boss    = true,
+    castle  = true,
+    troop   = true,
+}
+
+-- 各类目标可攻击的 status 白名单(0 = 字段缺省,如 ComSceneObj5 无 status)
+-- 1 IDLE / 0 未填 => 空闲可打;120 BATTLE 等状态默认跳过
+-- 只对「已验证过取值」的类型用白名单:怪物/BOSS。
+-- 主堡与部队的状态枚举取值没真机验证过,用白名单会把状态值猜错的敌对目标
+-- 全部静默剔掉(表现为「视野里明明有敌对主堡/部队却只打怪」),
+-- 这两类改为只挡 AOI_BLOCKED_STATUS 里明确不可打的状态。
+M.AOI_ATTACKABLE_STATUS = {
+    monster = { [0] = true, [1] = true },
+    boss    = { [0] = true, [1] = true },
+}
+
+-- 明确不可攻击的状态(黑名单,对所有类型生效)
+M.AOI_BLOCKED_STATUS = {
+    [200] = true,   -- TROOP_END 部队结束
+    [300] = true,   -- DISAPPEAR 消失中
+}
+
+-- 按类型的额外黑名单。
+-- 部队:132 REINFORCE(增援中) / 133 CONSTRUCT / 134 DEFEND / 135 DESTROY / 136 MONTAGE
+-- 这几种都是「挂在建筑上」的部队,不是野外的可拦截目标。
+-- 真机复现过:拿 status=132 的部队当目标,服务器回 addTroop err=0,
+-- 但自己那支部队会卡成「MARCHING 却没有 path」——位置钉在主堡旁边不动,
+-- 之后该账号所有 addTroop 全被拒(575),只能等它自己恢复。
+M.AOI_BLOCKED_STATUS_BY_CLASS = {
+    troop = {
+        [132] = true,   -- REINFORCE 增援中
+        [133] = true,   -- CONSTRUCT 修建中
+        [134] = true,   -- DEFEND 驻防中
+        [135] = true,   -- DESTROY 拆除中
+        [136] = true,   -- MONTAGE 拼接中
+    },
+}
+
+-- 自己的部队「在外面」的状态(其余视为在家/已结束)
+M.TROOP_OUT_STATUS = {
+    [100] = true,   -- RALLYING 集结中
+    [101] = true,   -- RALLY_JOINING
+    [102] = true,   -- RALLY_MARCHING
+    [110] = true,   -- MARCHING 行军中
+    [120] = true,   -- BATTLE 战斗中
+    [130] = true,   -- OCCUPY 驻扎中
+    [131] = true,   -- COLLECT 采集中
+    [132] = true,   -- REINFORCE 增援中
+    [134] = true,   -- DEFEND 驻防中
+    [140] = true,   -- BACK_CASTLE 回城中
+}
+
+-- 「该在走却没路径」= 卡住的部队(Python troop_check 里 check path failed 那一条)
+M.TROOP_MOVING_STATUS = {
+    [110] = true,   -- MARCHING
+    [140] = true,   -- BACK_CASTLE
+    [101] = true,   -- RALLY_JOINING
+}
+
+-- 「已经打完了」的状态:驻扎在目标点 / 原地采集。
+-- 部队打完不会自动回城,会一直占着编队,这时才允许用「原地不动」推断它结束了。
+M.TROOP_ENDED_STATUS = {
+    [130] = true,   -- OCCUPY 驻扎
+    [131] = true,   -- COLLECT 采集
+    [200] = true,   -- TROOP_END
+}
+
+----------------------------------------------------------------------
 -- 三、场景相关错误码(取自 localData/errDef.py GameErrIds)
 ----------------------------------------------------------------------
 M.ERR = {
@@ -211,6 +307,9 @@ M.ERR = {
     PLACE_CASTLE_FAIL   = 541,  -- 无法放置城堡
     NOT_ENTER_SCENE     = 552,  -- 未进入场景
     TROOP_ARRIVED       = 553,  -- 部队已到达目的地
+    -- 真机观测(未在本项目错误码表里):自己的部队还没回城时,任何 addTroop 都被拒。
+    -- 同账号连跑第二次最容易撞上:上一次出征的部队还在外,服务器拒绝这次派兵。
+    TROOP_BUSY_575      = 575,
 }
 
 -- 常见的「可忽略」错误码:与 Python 各协议 ignoreErrs 参数对齐,
@@ -319,12 +418,15 @@ M.DEFAULT = {
     hero_count          = 5,                    -- 出征携带英雄数
     army_kind           = 3,                    -- 出征兵种数(各兵种三等分带兵)
 
-    -- 带兵上限:本项目 sync_data 无 Python 的 troop_capacity 系列字段,
-    -- 这里给出可配置默认值;属性表就绪后可把 attr_* 填成真实属性 id,优先级更高
+    -- 带兵上限:优先取属性表 sync_data.attributes[attr],取不到才用下面的默认值。
+    -- 487 = 客户端面板上的「带兵上限」(22 级主堡实测 4000+,8 万兵力远大于它),
+    -- 早期这里填 0 = 不启用属性表,导致每次出征都按 capacity_battle=1500 算,
+    -- 三兵种均分后再减 5 → 真机稳定带 495 个兵,与玩家实际带兵数完全不符。
+    -- 想临时覆盖:set WRK_ARMY_CAPACITY=<数量>;填 0 可退回默认值。
     capacity_battle     = 1500,
     capacity_res        = 1000,
-    attr_capacity_battle = 0,                   -- 0 表示不启用属性表取值
-    attr_capacity_res    = 0,
+    attr_capacity_battle = 487,
+    attr_capacity_res    = 487,
 
     -- 兜底出征兵种:与 Python addTroop_monster 一致(230011 x 500)
     -- 注意形状:c2s 的 army 是 `*ComArmyIdAndNum()`(sproto map 形态),
@@ -333,6 +435,137 @@ M.DEFAULT = {
 
     check_interval_time = 300,                  -- 部队校验间隔(秒)
     wait_next_day       = 86400,                -- 触达服务器等级上限时的等待时长(秒)
+
+    -- 攻击模式缺省值(最终兜底;正常走 config.attack_mode / WRK_ATTACK_MODE)
+    attack_mode         = "find",               -- "find" = findSceneObj 服务器搜索
+                                                -- "aoi"  = 视野内按类型权重选靶
+
+    ------------------------------------------------------------------
+    -- AOI 视野选目标(setAoiPos -> syncAoiUpdateData -> 选靶 -> addTroop)
+    ------------------------------------------------------------------
+    aoi_lod              = 1,      -- setAoiPos.lod
+    aoi_send_pos         = "auto", -- setAoiPos 是否带真实视角坐标:
+                                   --   "auto"  视角=主堡时按 Python 原样发 0/0,巡逻到别处才发真实坐标
+                                   --   "always" 始终发真实坐标 / "never" 始终发 0/0
+    aoi_pos_scale        = 1,      -- 真实坐标发送前乘的系数(服务器若按像素计,设 100)
+    aoi_radius           = 0,      -- 目标筛选半径(格),0 = 不限(只用服务器视野)
+    aoi_refresh_timeout  = 8,      -- setAoiPos 后等 syncAoiUpdateData.isEnd 的超时(秒)
+    aoi_max_timeout      = 3,      -- 连续超时次数达到后判定 AOI 不可用,回退 findSceneObj
+    aoi_attack_cooldown  = 60,     -- 同一目标重复派兵的冷却(秒)
+    aoi_scan_radius      = 6,      -- 巡逻换点时在基准点附近的随机抖动半径
+    aoi_skip_rallied     = true,   -- 跳过已有集结在打的怪(beRalliedCount > 0)
+    aoi_skip_garrison    = true,   -- 跳过「城内驻军」:贴着自己/别人主堡的 troop 不能直接打,
+                                   -- 打过去服务器只会让部队在旁边驻扎(status=130)不开战,
+                                   -- 要打玩家就打主堡本身(主堡不动,到达即开战)
+    aoi_garrison_range   = 3,      -- 部队离最近主堡多近算「城内驻军」(格)
+    aoi_min_dist         = 0,      -- 太近的目标不选(格);0 = 不限制。
+                                   -- 联调时打开(Driver 默认 5):贴脸目标无法用「行军」验证,
+                                   -- 服务器对贴脸目标还常直接回 err(507 之类)
+    troop_busy_check     = true,   -- 派兵前检查自己的部队是否还在外(ComTroop.moving/inBattle):
+                                   -- 还在外时再发 addTroop,服务器会拒(575)或沿用原部队回 err=0,
+                                   -- 目标不会改,表现为「部队停在主堡不动」
+    troop_busy_wait      = 20,     -- 只拿到 575(看不到部队对象)时先盲等多少秒再重试派兵
+    troop_busy_max       = 300,    -- 「编队有部队在外」的记录最长信多久(秒):超时且视野里
+                                   -- 也看不到这支部队,就认为回城推送丢了,清记录放行
+    troop_stuck_secs     = 15,     -- 视野里的部队「坐标这么久没变」的观察阈值(还需满足下面两条之一
+                                   -- 才判定为卡死,单凭「不动」不足以定罪 —— 见下)
+    troop_stuck_near_range = 3,    -- 卡死判定①「离家僵尸」:坐标离自己主堡这么近且不动,
+                                   -- 就是「该出发却没出发」的那支部队
+    troop_stuck_far_secs = 90,     -- 卡死判定②「打完不回城」:远处且状态已是驻扎/采集,
+                                   -- 停这么久仍不回家才算结束(必须远大于「到达+开打」的耗时)
+    troop_home_range     = 3,      -- 部队坐标离自己主堡多近算「已经回到家」(格)。
+                                   -- 真机里主堡旁的驻军/回城部队落在 2.1~2.9 格,
+                                   -- 用 1.5 会把它们一直当成「在外」,闸门永远不放行
+    troop_home_secs      = 10,     -- 且在同一位置停留多久才算真的到家(秒):
+                                   -- 刚派出去的部队坐标也贴着主堡,必须靠时间区分
+    troop_arrive_range   = 2.5,    -- 部队坐标离目标多近算「已经抵达目标」(格):
+                                   -- 联调用它区分「到达后不开打」和「压根没出发」
+    troop_lock_range     = 6,      -- 部队进入目标这么多格内仍没开战,就补一发
+                                   -- setTroopTarget(targetId) 把攻击目标锁死
+    aoi_type_weights     = {       -- 未指定固定类型时的类型权重(0 = 不选该类型)
+                                   -- 按「类型组」加权:先按权重抽类型,再在该类型内均匀随机
+                                   -- 当前配比 部队:主堡:怪 = 5:4:1
+        troop   = 5,               -- 玩家部队
+        castle  = 4,               -- 玩家主堡
+        monster = 1,               -- 普通怪
+        boss    = 1,               -- BOSS(归在「怪物」一类;想让它更重/不选就单独调这里)
+        res     = 0,               -- 资源点(默认不攻击)
+    },
+}
+
+----------------------------------------------------------------------
+-- 攻击模式开关(全局唯一入口,压测与单账号联调共用)
+--
+--   "find" = findSceneObj 服务器搜索:只能搜怪(引擎只认 objType),看不到
+--            敌对主堡/部队,也不会发 setAoiPos 刷视野。
+--   "aoi"  = 先 setAoiPos 刷视野,等 syncAoiUpdateData,再在视野内按类型/
+--            权重选目标(怪/主堡/敌对部队)出征。
+--
+-- 想换模式只改一处:wrk_tcp/config.lua 的 attack_mode,或临时给一个环境变量
+-- WRK_ATTACK_MODE=find|aoi(优先级更高,单次运行生效,不用改文件)。
+----------------------------------------------------------------------
+M.ATTACK_MODE = { FIND = "find", AOI = "aoi" }
+
+local function norm_attack_mode(v)
+    if type(v) ~= "string" then return nil end
+    local s = string.lower(v)
+    if s == M.ATTACK_MODE.FIND or s == M.ATTACK_MODE.AOI then return s end
+    return nil
+end
+
+local cfg_mode, cfg_read = nil, false
+
+-- 读 wrk_tcp/config.lua 的 attack_mode。
+-- 用 pcall + 只读一次:离线单测/独立加载 scene_def 时读不到 config 也不能报错。
+local function mode_from_config()
+    if cfg_read then return cfg_mode end
+    cfg_read = true
+    local ok, cfg = pcall(require, "config")
+    if ok and type(cfg) == "table" then
+        cfg_mode = norm_attack_mode(cfg.attack_mode)
+    end
+    return cfg_mode
+end
+
+-- 解析当前生效的攻击模式。优先级(先命中先用):
+--   1) 显式入参 mode        —— 函数 opts.attack_mode / xlsx 用例 attackMode
+--   2) 环境变量 WRK_ATTACK_MODE
+--   3) 环境变量 WRK_TEST_MODE(旧变量,单账号联调用,保留兼容)
+--   4) wrk_tcp/config.lua 的 attack_mode
+--   5) fallback 参数,最后退 M.DEFAULT.attack_mode
+-- 返回值:mode, source(source 用于日志说明「这个模式是谁定的」,便于排障)
+function M.resolve_attack_mode(mode, fallback)
+    local m = norm_attack_mode(mode)
+    if m then return m, "入参" end
+
+    m = norm_attack_mode(os.getenv("WRK_ATTACK_MODE"))
+    if m then return m, "WRK_ATTACK_MODE" end
+
+    m = norm_attack_mode(os.getenv("WRK_TEST_MODE"))
+    if m then return m, "WRK_TEST_MODE" end
+
+    m = mode_from_config()
+    if m then return m, "config.attack_mode" end
+
+    return norm_attack_mode(fallback) or M.DEFAULT.attack_mode or M.ATTACK_MODE.FIND, "缺省"
+end
+
+-- AOI 巡逻换点偏移列表:以主堡为基准,依次挪动视角寻找有目标的区域
+-- 第 1 个是主堡本身(0,0),后续按环状外扩;用完一轮后回到起点循环
+M.aoi_scan_offset_list = {
+    {   0,   0 },
+    {  35,   0 },
+    { -35,   0 },
+    {   0,  35 },
+    {   0, -35 },
+    {  35,  35 },
+    { -35,  35 },
+    {  35, -35 },
+    { -35, -35 },
+    {   70,  0 },
+    { -70,   0 },
+    {   0,  70 },
+    {   0, -70 },
 }
 
 -- 资源类型列表(供随机挑选,避免每次现算)

@@ -32,6 +32,19 @@ function PushHandler.new(sync_data)
         syncLoginData = function(this, msg) this.sync_data:handle_sync_login_data(msg) end,
         -- 登录后增量同步(news/changes/removes 形态)
         syncPlayerInfo = function(this, msg) this.sync_data:handle_sync_player_info(msg) end,
+        -- 自己部队的走位/停止/进出战斗:addTroop 之后到底有没有真的出兵,
+        -- 服务器只通过这几个推送说明(ComTroop 的同步包里不带 targetId/坐标)。
+        syncTroopMovePath    = function(this, msg) this.sync_data:on_troop_move_path(msg) end,
+        syncTroopStop        = function(this, msg) this.sync_data:on_troop_stop(msg) end,
+        syncTroopEnterBattle = function(this, msg) this.sync_data:on_troop_enter_battle(msg) end,
+        syncTroopLeaveBattle = function(this, msg) this.sync_data:on_troop_leave_battle(msg) end,
+        -- 战斗结果(输赢):开战判定的补充证据,打输也会推
+        syncTroopBattleResult = function(this, msg) this.sync_data:on_troop_battle_result(msg) end,
+        syncRemoveSelfTroop  = function(this, msg) this.sync_data:on_troop_remove(msg) end,
+        -- 部队全灭:弱号(带兵上限很低)打高等级主堡/部队时的必然结果。
+        -- 不接这条推送,本地就永远以为「编队还有部队在外」—— 派兵闸门一直不放行,
+        -- 表现就是「第一个账号能连打 4 轮,其它账号第 1 轮就卡住」。
+        syncTroopDeaded      = function(this, msg) this.sync_data:on_troop_deaded(msg) end,
         -- 通用:无匹配处理时仅记录
         default = function(this, msg)
             -- 默认无操作,真实实现按需扩展
@@ -43,7 +56,39 @@ end
 -- 主分发:按推送名路由
 -- push_name: 推送协议名
 -- msg: 解码后的字段表
+
+-- 沙盘 AOI 对象推送路由(syncAoiUpdateData/syncAddSceneObj/... 共 4 组 x 5 副本)
+-- 惰性 require:sync_data 在登录早期就会被加载,当时 package.path 未必已就绪;
+-- 且 scene 模块依赖本模块,提前 require 容易形成加载顺序问题。
+local aoi_mod
+local function get_aoi_mod()
+    if aoi_mod == nil then
+        local ok, m = pcall(require, "scene.scene_aoi")
+        aoi_mod = (ok and type(m) == "table") and m or false
+    end
+    return aoi_mod or nil
+end
+
 function PushHandler:controller(push_name, msg)
+    -- 推送计数:排障用。真机出现「客户端说打了/没回来,但我们毫无证据」时,
+    -- 打一张「服务端到底推了哪些部队类推送」的表,立刻能分清是没推还是没接。
+    local sd = self.sync_data
+    if type(sd) == "table" then
+        sd.push_stats = sd.push_stats or {}
+        sd.push_stats[push_name] = (sd.push_stats[push_name] or 0) + 1
+    end
+
+    local aoi = get_aoi_mod()
+    if aoi and aoi.is_aoi_push(push_name) then
+        aoi.on_push(self.sync_data, push_name, msg)
+        return
+    end
+
+    -- 联盟包只让 aoi 顺手学一下自己的 aid,流程照旧往下走
+    if aoi and aoi.is_alliance_push and aoi.is_alliance_push(push_name) then
+        aoi.on_push(self.sync_data, push_name, msg)
+    end
+
     local fn = self.methods[push_name] or self.methods.default
     fn(self, msg)
 end
@@ -580,6 +625,195 @@ end
 -- 从全部部队表里移除
 function SyncData:remove_from_all_self_troop(troop_id)
     self:remove_check_troop(troop_id)
+end
+
+----------------------------------------------------------------------
+-- 自己部队的动态推送(syncTroopMovePath / Stop / EnterBattle / RemoveSelfTroop)
+--
+-- 为什么需要:ComTroop 的同步包里没有 targetId、curX/curY(真机抓到的包只有 status),
+-- 所以「addTroop 回了 err=0,部队到底有没有出兵」只能靠这几条推送判断:
+--   * 出兵成功 -> syncTroopMovePath(moving=true) 带着路径
+--   * 出门又停下 -> syncTroopStop(moving=false),这就是「部队停在主堡不动」
+----------------------------------------------------------------------
+local function ensure_troop(self, id)
+    local t = self.troops[id]
+    if type(t) ~= "table" then
+        t = { id = id }
+        self.troops[id] = t
+    end
+    return t
+end
+
+function SyncData:on_troop_move_path(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    local t = ensure_troop(self, id)
+    t.moving = msg.moving == true
+    if type(msg.path) == "table" then t.path = msg.path end
+    self.last_troop_move = { id = id, moving = t.moving, n_path = #(t.path or {}), at = os.time() }
+end
+
+function SyncData:on_troop_stop(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    local t = ensure_troop(self, id)
+    t.moving = msg.moving == true
+    t.curX, t.curY = msg.curX, msg.curY
+    self.last_troop_stop = {
+        id = id, x = msg.curX, y = msg.curY, moving = t.moving, at = os.time(),
+    }
+end
+
+-- 部队 id 当表键:64 位整型绝不能过浮点(相邻 id 会撞成同一个键),
+-- math.type 判定是 integer 时原样格式化输出。
+local function troop_key(v)
+    if v == nil then return nil end
+    local n = tonumber(v)
+    if n == nil then return tostring(v) end
+    if math.type and math.type(n) == "integer" then return string.format("%d", n) end
+    return string.format("%.0f", n)
+end
+
+-- 每支部队的战斗事件账本:id -> {enters, leaves, results, ...}
+-- 「到底有没有开战」只能靠服务器推送判定。不能用目标状态反推:
+--   * 打输时敌方部队根本不会动(原地挨打),目标看不出任何变化
+--   * 打赢时敌方部队才回城/消失
+-- 两者都是真的打了,单看目标会把「打输」误判成「没打」。
+function SyncData:get_troop_battle(id)
+    local k = troop_key(id)
+    if not k then return nil end
+    return self.troop_battle and self.troop_battle[k] or nil
+end
+
+local function battle_rec(self, id)
+    local k = troop_key(id)
+    if not k then return nil end
+    self.troop_battle = self.troop_battle or {}
+    local rec = self.troop_battle[k]
+    if not rec then
+        rec = { id = id, enters = 0, leaves = 0, results = {}, in_battle = false }
+        self.troop_battle[k] = rec
+    end
+    return rec
+end
+
+function SyncData:on_troop_enter_battle(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    -- 协议名是「进入战斗」,但 inBattle 是布尔字段:显式 false 时按脱离战斗记账,
+    -- 免得把一条 inBattle=false 的推送算成开战证据。
+    if msg.inBattle == false then
+        self:on_troop_leave_battle(msg)
+        return
+    end
+    ensure_troop(self, id).inBattle = true
+    local rec = battle_rec(self, id)
+    rec.enters = rec.enters + 1
+    rec.in_battle = true
+    rec.last_enter = os.time()
+    -- 记一份「进战斗」事件:联调时用它能直接判断部队到底有没有开打
+    -- (status 停在 130 并不代表没打 —— 打完了也是 130)
+    self.last_enter_battle = { id = id, at = rec.last_enter, extra = msg.extra }
+    self.battle_count = (self.battle_count or 0) + 1
+end
+
+function SyncData:on_troop_leave_battle(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    ensure_troop(self, id).inBattle = false
+    local rec = battle_rec(self, id)
+    rec.leaves = rec.leaves + 1
+    rec.in_battle = false
+    rec.last_leave = os.time()
+    if rec.last_enter then rec.last_bout = rec.last_leave - rec.last_enter end
+    self.last_leave_battle = { id = id, at = rec.last_leave }
+end
+
+-- 战斗结果推送(syncTroopBattleResult 111):isWin 0=失败 1=胜利 2=平
+-- 这条比 EnterBattle 更能证明「真的打了」——打输的一方也会收到。
+function SyncData:on_troop_battle_result(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    local rec = battle_rec(self, id)
+    local r = {
+        id = id, isWin = tonumber(msg.isWin), isAttacker = msg.isAttacker, at = os.time(),
+    }
+    rec.results[#rec.results + 1] = r
+    rec.result_count = #rec.results
+    rec.last_result = r
+    self.last_battle_result = r
+    self.battle_result_count = (self.battle_result_count or 0) + 1
+end
+
+-- 记「部队没了」的键:64 位 id 可能有 integer / double 两种来法,
+-- 两种文本形式都记一份,免得查的时候因为 1.83e18 的写法对不上而漏判。
+local function mark_gone(tbl, id, at)
+    tbl[tostring(id)] = at
+    local k = troop_key(id)
+    if k then tbl[k] = at end
+    return tbl
+end
+
+function SyncData:on_troop_remove(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    self.troops[id] = nil
+    self.last_troop_remove = { id = id, at = os.time() }
+    -- 「这支部队确实没了」的唯一确凿证据。闸门靠它区分
+    -- 「回城了」和「只是走出了视野(本地看不到)」—— 后者绝不能放行派兵。
+    self.troop_removed = self.troop_removed or {}
+    mark_gone(self.troop_removed, id, os.time())
+end
+
+-- 部队全灭(syncTroopDeaded 154) —— 与「回城被移除」等价:编队已经释放。
+--
+-- 这条推送以前没人接,于是弱号打输一次就永久卡住:
+-- 部队没了但本地还留着一支部队记录 + 视野里残留的场景对象,
+-- 派兵闸门判「还在外」,一直到 troop_busy_max(300s)才放行,而每轮等回城只有 180s。
+function SyncData:on_troop_deaded(msg)
+    local id = msg and msg.id
+    if id == nil then return end
+    local t = ensure_troop(self, id)
+    t.isDead = true
+    t.moving = false
+    t.inBattle = false
+    self.troop_dead = self.troop_dead or {}
+    mark_gone(self.troop_dead, id, os.time())
+    local rec = battle_rec(self, id)
+    rec.deads = (rec.deads or 0) + 1
+    rec.last_dead = os.time()
+    self.last_troop_dead = { id = id, at = rec.last_dead }
+end
+
+-- 这支部队是否已经彻底没了(回城移除 / 全灭)。编队是否空闲以它为准。
+function SyncData:is_troop_gone(id)
+    if id == nil then return false end
+    local keys = { tostring(id) }
+    local k = troop_key(id)
+    if k and k ~= keys[1] then keys[#keys + 1] = k end
+    for _, key in ipairs(keys) do
+        if type(self.troop_removed) == "table" and self.troop_removed[key] then return true end
+        if type(self.troop_dead) == "table" and self.troop_dead[key] then return true end
+    end
+    return false
+end
+
+-- 又派出了这支部队(服务器复用了同一个 troopId):把「已释放」标记清掉。
+-- 不清的话新一轮会被当成「部队早就没了」,闸门一路放行 —— 正是「err=0 复用旧部队、
+-- 部队停在主堡前不动」那个老 bug 的成因。
+function SyncData:clear_troop_gone(id)
+    if id == nil then return end
+    local keys = { tostring(id) }
+    local k = troop_key(id)
+    if k and k ~= keys[1] then keys[#keys + 1] = k end
+    for _, key in ipairs(keys) do
+        if type(self.troop_removed) == "table" then self.troop_removed[key] = nil end
+        if type(self.troop_dead) == "table" then self.troop_dead[key] = nil end
+    end
+    if type(self.troops) == "table" then
+        local t = self.troops[id]
+        if type(t) == "table" then t.isDead = nil end
+    end
 end
 
 ----------------------------------------------------------------------
