@@ -1,0 +1,3 @@
+上一级目录下;
+
+run_test_find_attack_monster.bat

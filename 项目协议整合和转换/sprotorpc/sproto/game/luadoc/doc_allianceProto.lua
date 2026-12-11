@@ -43,6 +43,7 @@
 ---@field notes KvMap_SPComMemberNote 联盟成员备注
 ---@field alliancePoint SPComPoint 当前联盟集合点坐标
 ---@field isPlacePoint boolean 是否设置过联盟集合点
+---@field lastEnterManageTs integer 上次进入管理模式时间戳
 
 ---@alias ComAllianceBase SPComAllianceBase
 
@@ -626,6 +627,38 @@
 ---@class PlaceAlliancePointResponse
 
 ---@alias placeAlliancePoint.response PlaceAlliancePointResponse
+
+--- batchAlterAllianceMemberRank: 1645 批量修改联盟成员等级
+---@class BatchAlterAllianceMemberRankRequest
+---@field users integer[]
+---@field rank integer
+
+---@alias batchAlterAllianceMemberRank.request BatchAlterAllianceMemberRankRequest
+
+--- batchAlterAllianceMemberRank: 1645
+---@class BatchAlterAllianceMemberRankResponse
+
+---@alias batchAlterAllianceMemberRank.response BatchAlterAllianceMemberRankResponse
+
+--- enterAllianceManagementModel: 1646 进入联盟管理模式
+---@class EnterAllianceManagementModelRequest
+
+---@alias enterAllianceManagementModel.request EnterAllianceManagementModelRequest
+
+--- enterAllianceManagementModel: 1646
+---@class EnterAllianceManagementModelResponse
+
+---@alias enterAllianceManagementModel.response EnterAllianceManagementModelResponse
+
+--- exitAllianceManagementModel: 1647 退出联盟管理模式
+---@class ExitAllianceManagementModelRequest
+
+---@alias exitAllianceManagementModel.request ExitAllianceManagementModelRequest
+
+--- exitAllianceManagementModel: 1647
+---@class ExitAllianceManagementModelResponse
+
+---@alias exitAllianceManagementModel.response ExitAllianceManagementModelResponse
 
 --- syncQuitAlliance: 1651 解散退出被踢出联盟后同步
 ---@class SyncQuitAllianceRequest

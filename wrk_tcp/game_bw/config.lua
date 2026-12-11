@@ -28,8 +28,12 @@ local bw_cfg = {
     -- 登录默认不需要密码: reqlogin 仅含 account + sdkToken
     -- sdkToken 按原项目 com.py 逻辑: 10.0.0.142:8007 不匹配 skip 分支, 用 ""
     sdk_token = "skip",              -- reqlogin.sdkToken 字段
-    server_id = 1,               -- reqlogin.serverId 字段(仅 create_new_role=true 时发送)
+
+    -- 登录时创建新号才能使用这里的配置（账号来源正常走账号文件），如果是老号，登录时只会按照上次登录的服务器进入，修改服务器配置不会生效
+    ----------------------------------------------------------------------------------------------------------------------
+    server_id = 2,               -- reqlogin.serverId 字段(仅 create_new_role=true 时发送)
     create_new_role = false,    -- reqlogin.createNewRole 字段(false 时不发送 serverId/createNewRole)
+    ----------------------------------------------------------------------------------------------------------------------
 
     -- 心跳间隔(秒):调大降低心跳干扰,给业务任务更多带宽
     heartbeat_interval = 30,
@@ -56,6 +60,23 @@ local bw_cfg = {
 -- 的 require "config" 中也能直接访问,不再需要 main_bw.lua 额外 dofile
 for k, v in pairs(bw_cfg) do
     root_cfg[k] = v
+end
+
+-----------------------------------------------------------------------
+-- 王国(服务器)选择:运行时覆盖(优先级 环境变量 > 根 config.lua 配置值)
+-- 根 config.lua 的 kingdom_id / use_account_kingdom 已被 dofile 合并进 root_cfg,
+-- 这里只在环境变量显式给出时覆盖,便于 bat/命令行临时切王国而不改文件:
+--   set WRK_KINGDOM_ID=5                 -> 所有账号进入王国 5
+--   set WRK_USE_ACCOUNT_KINGDOM=1        -> 逐账号使用账号文件里的 kingdomId
+--   set WRK_KINGDOM_ID=0                 -> 显式关掉王国指定(回到账号绑定)
+-----------------------------------------------------------------------
+local env_kingdom = tonumber(os.getenv("WRK_KINGDOM_ID") or "")
+if env_kingdom then
+    root_cfg.kingdom_id = math.floor(env_kingdom)
+end
+local env_use_acc = os.getenv("WRK_USE_ACCOUNT_KINGDOM")
+if env_use_acc and env_use_acc ~= "" then
+    root_cfg.use_account_kingdom = (env_use_acc == "1" or string.lower(env_use_acc) == "true")
 end
 
 return root_cfg

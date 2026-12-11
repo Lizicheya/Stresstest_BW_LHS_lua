@@ -1,0 +1,2 @@
+C:\Users\onemt\jenkins-local
+start-jenkins.bat

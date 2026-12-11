@@ -20,6 +20,12 @@
 
 ---@alias ComActConsecutiveSignInDay SPComActConsecutiveSignInDay
 
+--- .ComActConsecutiveSignInUnlockSlot
+---@class SPComActConsecutiveSignInUnlockSlot
+---@field slot integer 槽位
+
+---@alias ComActConsecutiveSignInUnlockSlot SPComActConsecutiveSignInUnlockSlot
+
 --- .ComActConsecutiveSignIn
 ---@class SPComActConsecutiveSignIn
 ---@field actId integer 活动id
@@ -29,6 +35,7 @@
 ---@field groupId integer
 ---@field startTimestamp integer 活动开始时间戳（秒）
 ---@field signInDays table<integer, SPComActConsecutiveSignInDay>
+---@field unlockSlot table<integer, SPComActConsecutiveSignInUnlockSlot>
 
 ---@alias ComActConsecutiveSignIn SPComActConsecutiveSignIn
 

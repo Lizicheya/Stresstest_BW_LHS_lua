@@ -15,6 +15,10 @@ activityConsecutiveSignInProto.struct = [[
         awardSlot 3: boolean             # 是否已领取祈福奖励
     }
 
+    .ComActConsecutiveSignInUnlockSlot {
+        slot 0: integer                     # 槽位
+    }
+
     .ComActConsecutiveSignIn {              # 连续签到活动信息
         actId 0: integer                    # 活动id
         round 1: integer                    # 轮次
@@ -24,6 +28,7 @@ activityConsecutiveSignInProto.struct = [[
         startTimestamp 5: integer           # 活动开始时间戳（秒）
 
         signInDays 6: *ComActConsecutiveSignInDay(day)
+        unlockSlot 7: *ComActConsecutiveSignInUnlockSlot(slot)
     }
 
     .ComSyncActConsecutiveSignIn {

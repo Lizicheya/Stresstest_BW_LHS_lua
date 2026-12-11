@@ -9,7 +9,7 @@
 
 --- .ComActivityAllianceDuel
 ---@class SPComActivityAllianceDuel
----@field actId integer 活动id 保留字段无用
+---@field actId integer 活动id
 ---@field state integer 活动阶段 1:预告 2开始 3结算 4结束
 ---@field isOver boolean 活动是否结束
 ---@field startTimestamp integer 活动开始时间戳
@@ -19,6 +19,8 @@
 ---@field targetAid integer 匹配到的联盟
 ---@field param SPComActivityAllianceDuelParam 活动参数
 ---@field nextTargetAid integer 下一轮匹配到的联盟
+---@field section integer 当前第几轮对决（跨服活动专用）
+---@field stage integer 当前对决阶段 1:开始 2:结算 (跨服活动专用）
 
 ---@alias ComActivityAllianceDuel SPComActivityAllianceDuel
 
@@ -63,6 +65,7 @@
 
 --- allianceDuelGetTargetData: 8481 获取匹配对手信息
 ---@class AllianceDuelGetTargetDataRequest
+---@field actId integer
 
 ---@alias allianceDuelGetTargetData.request AllianceDuelGetTargetDataRequest
 
@@ -81,6 +84,7 @@
 
 --- allianceDuelQueryRank: 8482 查询排行榜
 ---@class AllianceDuelQueryRankRequest
+---@field actId integer
 ---@field rankCfgId integer 排行榜配置id
 
 ---@alias allianceDuelQueryRank.request AllianceDuelQueryRankRequest
@@ -95,6 +99,7 @@
 
 --- allianceDuelGetStageAward: 8483 领取积分档位奖励
 ---@class AllianceDuelGetStageAwardRequest
+---@field actId integer
 ---@field stageId integer
 
 ---@alias allianceDuelGetStageAward.request AllianceDuelGetStageAwardRequest
@@ -108,6 +113,7 @@
 
 --- allianceDuelMatchSituation: 8484 赛况
 ---@class AllianceDuelMatchSituationRequest
+---@field actId integer
 
 ---@alias allianceDuelMatchSituation.request AllianceDuelMatchSituationRequest
 
@@ -124,6 +130,7 @@
 
 --- allianceDuelKillEnemy: 8485 杀敌日
 ---@class AllianceDuelKillEnemyRequest
+---@field actId integer
 
 ---@alias allianceDuelKillEnemy.request AllianceDuelKillEnemyRequest
 
@@ -139,6 +146,7 @@
 
 --- allianceDuelGetMoveCastlePos: 8486 获取迁城坐标
 ---@class AllianceDuelGetMoveCastlePosRequest
+---@field actId integer
 
 ---@alias allianceDuelGetMoveCastlePos.request AllianceDuelGetMoveCastlePosRequest
 
@@ -146,11 +154,13 @@
 ---@class AllianceDuelGetMoveCastlePosResponse
 ---@field pos SPComPoint
 ---@field isDisband boolean
+---@field targetServerId integer
 
 ---@alias allianceDuelGetMoveCastlePos.response AllianceDuelGetMoveCastlePosResponse
 
 --- allianceDuelGetYesterdayMatch: 8487 获取昨日赛况
 ---@class AllianceDuelGetYesterdayMatchRequest
+---@field actId integer
 
 ---@alias allianceDuelGetYesterdayMatch.request AllianceDuelGetYesterdayMatchRequest
 

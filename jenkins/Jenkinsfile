@@ -1,0 +1,92 @@
+// wrk 压测声明式 Pipeline（P1）
+// 该内容同时内联在 Jenkins Job "wrk-pipeline" 中；改这里后需同步到 Job。
+
+def notifyBuild(String status, String webhook) {
+  withEnv(["WRK_WEBHOOK=${webhook}"]) {
+    bat 'C:\\Python311\\python.exe "E:\\LuaYaCe\\jenkins\\notify.py" ' + status
+  }
+}
+
+pipeline {
+  agent any
+
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 45, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    timestamps()
+  }
+
+  parameters {
+    choice(name: 'PROFILE', choices: ['multi', 'single'],
+           description: 'multi=多账号 / single=单账号')
+    string(name: 'CONNS', defaultValue: '5', description: '连接数')
+    string(name: 'THREADS', defaultValue: '1', description: '线程数')
+    string(name: 'ACCOUNT_FILE', defaultValue: 'robot/ycf_a.txt',
+           description: '账号文件，相对 wrk_tcp 目录')
+    string(name: 'ATTACK_TIMES', defaultValue: '1', description: '出征轮次')
+    string(name: 'EXPECT', defaultValue: '0',
+           description: '期望结论行数；0=自动(multi=连接数 / single=1)')
+    booleanParam(name: 'RUN_PRECHECK', defaultValue: true,
+                 description: '是否跑离线回归预检')
+    string(name: 'SOCK_ERR_THRESHOLD', defaultValue: '-1',
+           description: 'Socket errors 阈值，-1=仅警告')
+    string(name: 'NOTIFY_WEBHOOK', defaultValue: '',
+           description: '企业微信/钉钉机器人 URL，留空则不通知')
+  }
+
+  stages {
+    stage('离线预检') {
+      when { expression { params.RUN_PRECHECK } }
+      steps {
+        bat '''
+@echo off
+set "LUA_PATH=E:\\LuaYaCe\\luarocks\\share\\lua\\5.3\\?.lua;E:\\LuaYaCe\\luarocks\\share\\lua\\5.3\\?\\init.lua;;"
+set "LUA_CPATH=E:\\LuaYaCe\\luarocks\\lib\\lua\\5.3\\?.dll;;"
+cd /d E:\\LuaYaCe\\wrk_tcp
+"E:\\LuaYaCe\\luarocks\\bin\\lua.exe" game_bw\\test\\test_find_attack_monster_offline.lua || exit /b 1
+"E:\\LuaYaCe\\luarocks\\bin\\lua.exe" game_bw\\test\\test_multi_account_offline.lua || exit /b 1
+        '''
+      }
+    }
+
+    stage('真机执行与日志门禁') {
+      steps {
+        withEnv([
+          "PROFILE=${params.PROFILE}",
+          "CONNS=${params.CONNS}",
+          "THREADS=${params.THREADS}",
+          "ACCOUNT_FILE=${params.ACCOUNT_FILE}",
+          "ATTACK_TIMES=${params.ATTACK_TIMES}",
+          "EXPECT=${params.EXPECT}",
+          "SOCK_ERR_THRESHOLD=${params.SOCK_ERR_THRESHOLD}",
+          "RUN_PRECHECK=0"
+        ]) {
+          timeout(time: 35, unit: 'MINUTES') {
+            bat 'call "E:\\LuaYaCe\\jenkins\\run_wrk_job.bat"'
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      bat 'C:\\Python311\\python.exe "E:\\LuaYaCe\\jenkins\\collect_artifacts.py" wrk-artifacts'
+      archiveArtifacts artifacts: 'wrk-artifacts/**', allowEmptyArchive: true
+      junit allowEmptyResults: true, testResults: 'wrk-artifacts/junit.xml'
+    }
+    success {
+      notifyBuild('SUCCESS', params.NOTIFY_WEBHOOK)
+    }
+    failure {
+      notifyBuild('FAILURE', params.NOTIFY_WEBHOOK)
+    }
+    unstable {
+      notifyBuild('UNSTABLE', params.NOTIFY_WEBHOOK)
+    }
+    aborted {
+      notifyBuild('ABORTED', params.NOTIFY_WEBHOOK)
+    }
+  }
+}

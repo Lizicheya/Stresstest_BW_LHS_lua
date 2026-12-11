@@ -2021,10 +2021,9 @@ local function start_rotation(client, acc, gidx)
     driver.gidx = gidx
     driver:set_account(acc.user)
     client:set_task_manager(driver)
-
-    client:relogin(acc.user)
-    print(string.format("[test] 线程 %s fd=%s 轮换账号 %s (第 %s 个,配额 %s)",
-        tostring(identify), tostring(client.fd), tostring(acc.user),
+    client:relogin({ account = acc.user, kingdomId = acc.kingdomId })
+    print(string.format("[test] 线程 %s fd=%s 轮换账号 %s kingdomId=%s (第 %s 个,配额 %s)",
+        tostring(identify), tostring(client.fd), tostring(acc.user), tostring(acc.kingdomId),
         tostring(gidx), tostring(total_accounts)))
 end
 
@@ -2236,7 +2235,8 @@ function M.connected(fd)
     client:set_task_manager(driver)
 
     -- 复用原有登录逻辑:reqlogin -> 切网关 -> reqAuth
-    client:start({ account = acc.user })
+    -- kingdomId 透传给王国选择(use_account_kingdom=true 时按账号指定进入王国)
+    client:start({ account = acc.user, kingdomId = acc.kingdomId })
     print(string.format("[test] 开始登录 fd=%s account=%s (文件第 %s 条)",
         tostring(fd), tostring(acc.user), tostring(gidx)))
 end

@@ -942,6 +942,8 @@ end
 --   rally_index 集结准备时间索引
 --   is_radar    是否雷达部队
 --   formation_id 编队 id(默认 1)
+--   radar_only  true=雷达交互极简出征(subType 3/4):只带 isRadar/targetId/targetX/targetY
+--               四个字段,不带 army/heros/isAutoBack/formationId;前置检查(主堡等级/busy)仍生效
 function SceneTask:add_all_troop(opts)
     opts = opts or {}
 
@@ -969,6 +971,19 @@ function SceneTask:add_all_troop(opts)
     local target_id = opts.target_id
     local target_x = opts.target_x
     local target_y = opts.target_y
+
+    -- 雷达交互极简出征(subType 3/4):服务端只认这 4 个字段,其余一律不带。
+    -- isRadar 固定 true(不读 opts.is_radar);targetId 取 sceneObjId;targetX/Y 转 double。
+    -- 上面的前置检查(主堡等级/busy)照常执行,与 subtype=2 的基础逻辑一致。
+    if opts.radar_only then
+        local rmsg = { isRadar = true }
+        if target_id then rmsg.targetId = target_id end
+        if target_x and target_y then
+            rmsg.targetX = target_x + 0.0
+            rmsg.targetY = target_y + 0.0
+        end
+        return "addTroop", rmsg
+    end
 
     -- 是否「战斗后自动返回」。默认开(与客户端一致)。
     -- 联调排查用:若服务器把这个标志理解成「到了就回」,部队会在目标旁边驻扎一下

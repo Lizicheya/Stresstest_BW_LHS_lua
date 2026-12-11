@@ -119,6 +119,8 @@ function M.new(opts)
     self.next_available_time = 0  -- sleep_time 非阻塞等待的解锁时间戳
     self.pending_relogin = false  -- 是否需要重新登录
     self._current_scene_ctx = nil -- 在途场景任务的上下文(响应回来时推进场景状态)
+    self._current_task_ctx = nil  -- 在途通用 task 的上下文(响应回来时可续发下一步协议)
+    self._pending_followup = nil  -- 同一 case 内待续发的协议 {proto, msg}(由 task ctx.on_response 设置)
 
     return self
 end
@@ -381,6 +383,15 @@ function M:next_request(sync_data)
         return nil
     end
 
+    -- 同一 case 内续发协议(如 arena:对手列表->挑战):上一响应已回调 task ctx,
+    -- ctx 设置了 _pending_followup。此处优先产出,不推进 case_idx、不换用例。
+    if self._pending_followup then
+        local fu = self._pending_followup
+        self._pending_followup = nil
+        self.waiting_response = true
+        return fu.proto, fu.msg or {}
+    end
+
     -- sleep_time 非阻塞等待:未到解锁时间则不产出请求
     if self.next_available_time > 0 and os.time() < self.next_available_time then
         return nil
@@ -640,12 +651,22 @@ function M:_handle_task_dispatch(case, pkt)
         return self:next_request(nil)
     end
     -- 调用 task 对应方法,参数:(self 即 protocol_task, case, pkt)
-    local ok, sproto_name, msg = pcall(mod[method], self, case, pkt)
+    -- 第三个返回值 tctx 可选:多步交互 task(如 arena 对手列表->挑战)用它保存状态,
+    -- 回包时 record_response 会回调 tctx.on_response 推进流程。
+    local ok, sproto_name, msg, tctx = pcall(mod[method], self, case, pkt)
     if not ok or not sproto_name then
         local err = msg or sproto_name or "unknown"
         self:_record_result(case, "task dispatch error: " .. tostring(err), "failed", "1")
         self.waiting_response = false
+        self._current_task_ctx = nil
         return self:next_request(nil)
+    end
+    -- 记住 task 上下文:仅当方法确实返回了带 on_response 的表时才挂接,
+    -- 对现有只返回两值的 task 方法零影响。
+    if type(tctx) == "table" and type(tctx.on_response) == "function" then
+        self._current_task_ctx = tctx
+    else
+        self._current_task_ctx = nil
     end
     -- 返回 (proto_name, pkt):与 next_request 主路径一致,sproto_client 编码后发送
     return sproto_name, msg or {}
@@ -679,6 +700,25 @@ function M:record_response(proto_name, result, err_code)
         self._current_scene_ctx = nil
     end
 
+    -- 通用多步 task(如 arena 对手列表->挑战):把响应交给 task ctx 推进。
+    -- ctx.on_response 可设置 self._pending_followup 请求在同一 case 内续发下一步协议;
+    -- 若有续发,本轮不结束用例(waiting_response 已在下方置 false,next_request 会产出续发)。
+    -- 续发协议的响应再次进入这里时,ctx 应不再设置 followup,从而正常结束用例。
+    if self._current_task_ctx then
+        local ok, err = pcall(self._current_task_ctx.on_response,
+            self._current_task_ctx, proto_name, result, err_code, self)
+        if not ok then
+            io.stderr:write("[task] on_response failed: " .. tostring(err) .. "\n")
+            io.stderr:flush()
+        end
+    end
+
+    -- 续发中:清等待态让下一轮 next_request 产出 _pending_followup,但不结算用例
+    if self._pending_followup then
+        self.waiting_response = false
+        return
+    end
+
     local pass = (err_code == case.expect_err) and "success" or "failed"
     local res_str = ""
     if result then
@@ -698,6 +738,7 @@ function M:record_response(proto_name, result, err_code)
     self:_record_result(case, res_str, pass, tostring(err_code))
     self.waiting_response = false
     self._current_case = nil
+    self._current_task_ctx = nil
 end
 
 ----------------------------------------------------------------------

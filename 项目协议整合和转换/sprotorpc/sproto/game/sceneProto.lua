@@ -104,6 +104,7 @@ sceneProto.struct = [[
         oldestEnemyId 54: integer                           # 最早攻击自己的部队id 
         curAttackId 55: integer                             # 当前攻击的部队id
         isTeleport2attackPos 56: boolean                    # 是否瞬移到攻击位置
+        stationObjId 57: integer                            # 驻防基地id
 
         tankLv 61: uint32                                  # 改装车等级
         activeSuitId 62: uint32                              # 激活的套装ID 
@@ -551,6 +552,7 @@ sceneProto.struct = [[
 
         createTime 10: integer                              # 创建时间戳
         gainUids 11: *ComSceneAllianceFishTableGainUid(uid)
+        createrUid 12: integer                              # 建造者uid
     }
 
     .ComSceneObj {
@@ -806,9 +808,10 @@ moveCastle 42 {                         #1 定点迁城 2 随机迁城 3 领地�
         y 1: uint32
         resExchanges 3: *ComUint32Uint32()        #购买并使用定点迁城道具(道具id->数量为1) [240005] = 1
         items2use 4: *ComUint32Uint32()           #使用定点迁城道具(道具id->数量为1) [240005] = 1
-        moveType 5:uint32                  # 1 定点迁城 2 随机迁城 3 领地迁城 4 新手buff联盟迁城 5 跨服战随机迁城
+        moveType 5:uint32                  # 1 定点迁城 2 随机迁城 3 领地迁城 4 新手buff联盟迁城 5 跨服战随机迁城 6 联盟对决跨服定点迁城
         itemId 6:uint32                    # itemId(物品流水id 2、3、4（无新手buff）时必填)
         newServerId 7: uint32              # 迁入服ID (跨服迁城时传)
+        activityId 8: uint32               # 联盟对决活动ID
     }
     response {
     }

@@ -12,6 +12,7 @@ cityResidentProto.struct = [[
             id 0: uint32 # 技能配置表id
             isAct 1: boolean # 技能是否激活
             ts 2: uint32 # 时间戳 0表示技能点没有增长 大于0表示技能点开始增长的时间戳
+            isCanActive 3: boolean # 技能是否可以激活
         }
         skills 5: *Skill # 居民技能
         story 6: boolean # 是否有故事

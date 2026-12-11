@@ -195,6 +195,14 @@ upgradeFurniture 322 { #家具升级
     }
 }
 
+upgradeAllFurniture 323 { # 一键升级当前建筑家具
+    request {
+        buildId 0: uint32 # 建筑唯一id
+    }
+    response {
+    }
+}
+
 ]]
 
 cityProto.s2c = cityProto.struct..[[

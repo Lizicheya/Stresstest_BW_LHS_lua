@@ -19,7 +19,8 @@ local clients = {}            -- fd -> 客户端对象 映射表
 
 local queue                   -- netpack 解包队列
 
-local user_ids = {}           -- 从账号文件载入的账号列表
+local user_ids = {}           -- 从账号文件载入的账号列表(字符串数组)
+local user_kingdoms = {}      -- 账号名 -> kingdomId(王国id),账号轮换时用于指定进入王国
 local client_seq = 0          -- 已连接的客户端序号(循环分配账号用)
 local root_threads = 1        -- 根 config.lua 的线程数(账号跨步分配用)
 local root_host, root_port    -- 根 config.lua 的登录服地址(账号轮换/重登切回登录服用)
@@ -92,11 +93,16 @@ function M.init(id, connections)
                 end
             end
             f:close()
-            -- 从第2行起解析 JSON 取 user 字段
+            -- 从第2行起解析 JSON 取 user 字段;同时记住 kingdomId(王国 id),
+            -- 供账号轮换 relogin 时按账号指定进入的王国(use_account_kingdom=true 生效)
             for i = 2, #lines do
                 local ok, data = pcall(cjson.decode, lines[i])
                 if ok and type(data) == "table" and data.user then
                     user_ids[#user_ids + 1] = data.user
+                    local kid = tonumber(data.kingdomId)
+                    if kid and kid > 0 then
+                        user_kingdoms[data.user] = math.floor(kid)
+                    end
                 end
             end
             print("game_bw load accounts from " .. config.user_ids_file .. ", count:" .. #user_ids)
@@ -159,7 +165,7 @@ function M.connected(fd)
         -- 启动客户端:从账号文件按线程跨步取账号(全局唯一,防同账号重复登录被踢),
         -- 无账号文件或配额用尽时回退到线程内唯一生成的账号名
         local account = next_account() or get_account()
-        clients[fd]:start({ account = account })
+        clients[fd]:start({ account = account, kingdomId = user_kingdoms[account] })
     end
 end
 
@@ -174,9 +180,10 @@ local function start_rotation(client, account, gidx)
     })
     client:set_task_manager(pt)
     pt:set_client(client)
-    client:relogin(account)
-    print(string.format("game_bw thread %d fd=%s rotate to account %s (%d/%d)",
-        identify, tostring(client.fd), account, gidx, total_accounts))
+    -- 传表以携带 kingdomId(王国选择);relogin 对表会整体替换 login_web_data
+    client:relogin({ account = account, kingdomId = user_kingdoms[account] })
+    print(string.format("game_bw thread %d fd=%s rotate to account %s kingdomId=%s (%d/%d)",
+        identify, tostring(client.fd), account, tostring(user_kingdoms[account]), gidx, total_accounts))
 end
 
 ----------------------------------------------------------------------

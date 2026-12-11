@@ -10,16 +10,17 @@ activityMonsterHuntProto.struct = [[
         challengeLevel 5 : integer # 挑战难度
         aliveNpcObjIds 6 : *integer # 存活的异兽场景对象 id 列表
         killedNpcCfgIds 7 : *integer # 已击杀的异兽配置 id 列表
-        beHelpedNpcObjId 8 : integer # 被帮助的异兽场景对象 id
         numBehelped 9 : integer # 帮助异兽的次数
         joinAid 10 : integer # 参与的联盟 id
+        beHelpedNpcObjIds 11 : *integer # 被帮助的异兽场景对象 id 列表
+        maxPassChallengeLevel 12 : integer # 玩家历史通过的最高难度（跨轮次保留）
     }
 
     .compNpcData {
         uid 0 : integer # 成员 uid
         maxKilledNpcLv 1 : integer # 该成员击杀的最高怪物等级
-        helpNpcObjId 2 : integer # 该成员请求帮助的 npcObjId
         challengeLevel 3: integer # 该成员选择的挑战难度
+        helpNpcObjIds 4 : *integer # 该成员请求帮助的 npcObjId 列表
     }
 
     .compTaskFlags {

@@ -5,6 +5,7 @@
 ---@class SPComTrainInspect
 ---@field cfgId integer
 ---@field round integer
+---@field awardCfgId integer
 ---@field startTimestamp integer
 ---@field overTimestamp integer
 ---@field damage integer 造成最高伤害
@@ -52,7 +53,7 @@
 ---@class SPComTrainInspectRecordEnemyArmy
 ---@field army KvMap_SPComUint32Uint32
 ---@field curLoseNum integer 损失数量
----@field ruce KvMap_SPComArmyIdAndNum 轻伤
+---@field truce KvMap_SPComArmyIdAndNum 轻伤
 ---@field wound KvMap_SPComArmyIdAndNum 重伤
 ---@field dead KvMap_SPComArmyIdAndNum 死亡
 ---@field remain KvMap_SPComArmyIdAndNum 生还
@@ -63,12 +64,14 @@
 ---@class SPComTrainInspectRecord
 ---@field id integer
 ---@field cfgId integer
----@field army KvMap_SPComUint32Uint32
+---@field army SPComTrainInspectRecordEnemyArmy
 ---@field heros table<integer, SPComTrainInspectRecordHero>
 ---@field damage integer
 ---@field createTime integer
 ---@field fightPower integer
 ---@field enemyArmy SPComTrainInspectRecordEnemyArmy 敌方军队信息
+---@field awardCfgId integer
+---@field isWin boolean
 
 ---@alias ComTrainInspectRecord SPComTrainInspectRecord
 
@@ -92,6 +95,8 @@
 ---@field damage integer 伤害
 ---@field ress SPComRes[] 伤害达标获得的资源
 ---@field hisRess SPComRes[] 历史伤害获得的资源
+---@field awardCfgId integer 下一次要打的关卡的奖励配置id，0 代表全部通过了
+---@field allWin boolean 是否全胜
 
 ---@alias challengeTrainInspect.response ChallengeTrainInspectResponse
 
@@ -122,10 +127,11 @@
 
 --- trainInspectPveBattleResult: 8784 暗区行动 pve 战斗结果
 ---@class TrainInspectPveBattleResultRequest
----@field levelId integer 关卡ID
+---@field cfgId integer 主题的配置id
+---@field awardCfgId integer 奖励配置id，pve战斗主题下帮客户端存的数据
+---@field levelId integer pve 关卡ID
 ---@field formation KvMap_SPComUint32Uint32 阵容数据
 ---@field iswin boolean
----@field sceneObjId number 沙盘对象id
 ---@field damage number 造成伤害
 
 ---@alias trainInspectPveBattleResult.request TrainInspectPveBattleResultRequest

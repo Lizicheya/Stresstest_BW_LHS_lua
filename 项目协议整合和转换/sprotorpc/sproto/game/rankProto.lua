@@ -13,6 +13,7 @@ rankProto.struct = [[
         abbName 7: string                               #联盟简称
         serverId 8: integer                             #服务器id
         gloryLv 9: integer                              #赛季荣耀等级
+        sex 10: integer                                 #性别
     }
 
     .ComRankAlliance {

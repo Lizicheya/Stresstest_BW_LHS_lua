@@ -85,6 +85,7 @@ local common = [[
     .ComExclusiveEquipSkill {
         slotId 1: integer                    # 技能槽id
         skillIds 2: *integer                 # 技能id
+        cfgId 3: integer                     # 激活的配置id，就是 slotLv
     }
 
     .ComHero {
@@ -122,6 +123,9 @@ local common = [[
         originalLv 8: integer                   # 原始等级
         lastResetLvTimeSec 9: integer           # 上次重置等级的时间戳
         skillPower 10: integer                  # 技能战力 客户端用
+        honorLv 11: integer                     # 荣誉等级
+        exclusiveEquipLv 12: integer            # 专属装备等级
+        exclusiveEquipSkills 13: *ComExclusiveEquipSkill(slotId) # 专属装备技能
     }
     
     .ComHeroBrief {
@@ -400,6 +404,7 @@ local common = [[
         permission 17: uint32 # 成员权限
         castleLv 18: uint32 # 主堡等级
         sex 19: uint32 # 性别
+        rankChangeTs 20: integer # 成员等级变更时间戳
     }
 
     .ComAllianceApplyInfo { #联盟的玩家申请列表

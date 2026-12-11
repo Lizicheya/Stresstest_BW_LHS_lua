@@ -69,6 +69,13 @@ activityFishAllianceRewardProto.struct = [[
         headFrameId 12: integer   # 头像框
         customHead 13: string     # 自定义头像
     }
+
+    .ComActFishAllianceRewardAllianceTable { # 联盟宴会餐桌信息
+        buildId 0: integer          # 联盟餐桌建筑动态id
+        buildCfgId 1: integer       # 联盟餐桌建筑配置id
+        fromUid 2: integer          # 玩家uid，如果是玩家购买礼包刷的才有
+    }
+
 ]]
 
 activityFishAllianceRewardProto.c2s = activityFishAllianceRewardProto.struct .. [[
@@ -92,6 +99,7 @@ activityFishAllianceRewardProto.c2s = activityFishAllianceRewardProto.struct .. 
     reqGiftTableLog 8953 {              # 请求加餐记录
         request {
             actId 0: uint32             # 活动id
+            aid 1: integer              # 联盟id
         }
         response {
             list 0: *ComActFishAllianceRewardAllianceGiftTableLog(id)
@@ -121,6 +129,26 @@ activityFishAllianceRewardProto.c2s = activityFishAllianceRewardProto.struct .. 
         }
         response {
             list 0: *ComActFishAllianceRewardAllianceUserGiftLog
+        }
+    }
+
+    searchAllianceFishBuild 8956 {      # 搜索联盟宴会建筑
+        request {
+            actId 0: uint32             # 活动id
+            aid 1: integer              # 联盟id
+        }
+        response {
+            pos 1: ComPoint
+        }
+    }
+
+    searchAllianceFishTable 8957 {      # 搜索可就餐联盟宴会餐桌
+        request {
+            actId 0: uint32             # 活动id
+            aid 1: integer              # 联盟id
+        }
+        response {
+            list 0: *ComActFishAllianceRewardAllianceTable(buildId)
         }
     }
 ]]

@@ -82,6 +82,53 @@ local function resolve_sdk_token(self)
     return token
 end
 
+-----------------------------------------------------------------------
+-- 解析本次登录要进入的王国 id(reqlogin.serverId)
+-- 王国即服务器,serverId 是 uint32。优先级:
+--   1) config.use_account_kingdom=true 且账号自带 kingdomId -> 逐账号用账号文件的 kingdomId
+--   2) config.kingdom_id > 0                              -> 所有账号进该固定王国
+--   3) config.create_new_role=true(建新号)                 -> 用 config.server_id
+--   4) 以上都不命中 -> 返回 nil,不发送 serverId(沿用账号绑定王国,原行为)
+-- createNewRole 字段独立:仅 config.create_new_role=true 时携带,与王国选择解耦。
+-----------------------------------------------------------------------
+local function resolve_kingdom_id(self)
+    -- 建新号:原逻辑用 server_id,且必须发 createNewRole
+    if config.create_new_role then
+        return tonumber(config.server_id) or 0, true
+    end
+    -- 逐账号:账号文件 kingdomId(login_web_data.kingdomId)
+    if config.use_account_kingdom then
+        local kid = tonumber(self.login_web_data and self.login_web_data.kingdomId)
+        if kid and kid > 0 then return math.floor(kid), false end
+    end
+    -- 固定王国
+    local kid = tonumber(config.kingdom_id)
+    if kid and kid > 0 then return math.floor(kid), false end
+    return nil, false
+end
+
+-----------------------------------------------------------------------
+-- 统一组装 reqlogin 参数:start / relogin 共用,避免两处王国选择逻辑漂移
+-- 返回参数表,并打印实际下发的王国 id 便于核对配置是否生效
+-----------------------------------------------------------------------
+local function build_reqlogin_args(self, tag)
+    local args = {
+        account = self.login_web_data.account or "",
+        sdkToken = resolve_sdk_token(self),
+    }
+    local kingdom, create_new_role = resolve_kingdom_id(self)
+    if kingdom then
+        args.serverId = kingdom
+    end
+    if create_new_role then
+        args.createNewRole = true
+    end
+    print(string.format("[login] %s reqlogin account=%s serverId=%s createNewRole=%s",
+        tag or "start", tostring(args.account), tostring(args.serverId or "未指定"),
+        tostring(args.createNewRole == true)))
+    return args
+end
+
 -- 构造函数
 function M:ctor(fd)
     self.fd = fd
@@ -116,20 +163,11 @@ function M:start(account)
     -- 生成请求闭包:host:attach 返回 request(name, args, session, ud)
     self.request_fn = self.host:attach(proto_util.get_pb())
     self.status = M.STATE_REQLOGIN
-    -- 入队首包:reqlogin(字段对应 c2s.sproto 的 reqlogin request)
-    -- reqlogin 字段对齐原项目 com.py loginServer: 登录默认不需要密码
-    -- create_new_role=false 时仅发 account + sdkToken(原项目 del serverId/createNewRole)
-    -- create_new_role=true 时附带 serverId + createNewRole
+    -- 入队首包:reqlogin(字段对应 c2s.sproto 的 reqlogin request),统一走 build_reqlogin_args
+    -- 王国(serverId)来源见 resolve_kingdom_id:账号 kingdomId > config.kingdom_id > 建号 server_id > 不指定
     -- sdkToken 按目标登录服地址判定(见文件头 resolve_sdk_token):
     -- 仅 10.0.0.142:8011 / 10.0.0.142:8001 且 config.sdk_token 非空时携带,其余为 ""
-    local reqlogin_args = {
-        account = self.login_web_data.account or "",
-        sdkToken = resolve_sdk_token(self),
-    }
-    if config.create_new_role then
-        reqlogin_args.serverId = config.server_id or 0
-        reqlogin_args.createNewRole = true
-    end
+    local reqlogin_args = build_reqlogin_args(self, "start")
     self:_enqueue_request("reqlogin", reqlogin_args)
     self.status = M.STATE_WAIT_LOGIN
 end
@@ -371,7 +409,10 @@ function M:readable(payload)
     end)
     if not ok then
         -- c2s host 查不到 tag:可能为服务器推送(s2c schema),用 s2c host 重试
+        -- 注意:msg 打印的 kind 是 c2s 的错误(如 "22 not found"),这是预期失败,
+        -- 真正的失败点在 s2c 兜底;下面记录 s2c 的真实结果,避免掩盖真相。
         local s2c_host = proto_util.get_s2c_host()
+        local s2c_detail = "s2c_host=nil"
         if s2c_host then
             local ok2, kind2, a2, b2, c2, d2 = pcall(s2c_host.dispatch, s2c_host, payload)
             if ok2 and kind2 == "REQUEST" then
@@ -382,15 +423,21 @@ function M:readable(payload)
                 end
                 return self:_handle_push(a2, b2, d2)
             end
+            if ok2 then
+                s2c_detail = string.format("s2c ok kind=%s name=%s", tostring(kind2), tostring(a2))
+            else
+                -- kind2=错误消息, a2=错误位置/内容
+                s2c_detail = string.format("s2c FAIL err=%s at=%s", tostring(kind2), tostring(a2))
+            end
         end
         -- pcall 失败时:kind 是错误消息,a/b/c/d 均为 nil
-        -- 打印真正的错误消息 + payload 前16字节十六进制,诊断网关数据为何解析失败
+        -- 打印 c2s 错误消息 + s2c 兜底真实结果 + payload 前16字节十六进制
         local hex = ""
         for i = 1, math.min(16, #payload) do
             hex = hex .. string.format("%02x ", string.byte(payload, i))
         end
-        io.stderr:write(string.format("[dbg] dispatch ERR fd=%d msg=%s hex=%s len=%d\n",
-            self.fd, tostring(kind), hex, #payload))
+        io.stderr:write(string.format("[dbg] dispatch ERR fd=%d msg=%s [%s] hex=%s len=%d\n",
+            self.fd, tostring(kind), s2c_detail, hex, #payload))
         io.stderr:flush()
         return -1
     end
@@ -430,7 +477,9 @@ function M:_handle_response(session, result, ud)
     -- WAIT_LOGIN 不校验:relogin 会用同账号重发 reqlogin 并更新 _wait_session,
     -- 服务器对同账号重复 reqlogin 可能不回响应,形成 relogin→旧响应被拦→新响应不来 死循环。
     -- 不校验时,旧 reqlogin 响应(同账号内容一致)到达也能正确推进状态机。
-    -- WAIT_RESP 不校验:confirmNetMsg 保活响应由 _confirm_session 分支过滤,加校验会被拦截。
+    -- WAIT_RESP 校验:_confirm_session 只存最后一次保活包 session,前面那些的迟到响应会漏过,
+    -- 若只按 pending_proto 归属,会把保活响应误记成业务响应(如 addTroop 拿到 {time=...} 而非 {troopId=...})。
+    -- 保活响应在下方分支先按 _confirm_session 过滤,再统一按 _wait_session 校验,二者叠加不误伤。
     if status == M.STATE_WAIT_AUTH then
         if session ~= self._wait_session then
             -- 非当前等待的响应(其他连接串扰),直接忽略,不推进状态机
@@ -510,6 +559,23 @@ function M:_handle_response(session, result, ud)
         -- 防止误吞业务响应
         if self._confirm_session and session == self._confirm_session then
             self._confirm_session = 0
+            return 0
+        end
+        -- session 归属校验(关键):只接受当前等待请求的响应。
+        -- _confirm_session 只记录最后一次保活包的 session,WAIT_RESP 期间连续发出的
+        -- 多个 confirmNetMsg,其前面那些的迟到响应会漏过上面的过滤;若仅按 pending_proto
+        -- 归属,这些 {time=...} 保活响应会被误记成业务响应(如 addTroop 拿到 time 而非
+        -- troopId),并把 status 推进到 IDLE,导致真正的业务响应随后在 IDLE 态被丢弃。
+        -- 保活(heartBeat)以非 keepalive 发出并登记 _wait_session,其响应能通过本校验;
+        -- 迟到/串扰的保活响应 session 必 != _wait_session,在此拦截且不推进状态机。
+        if self._wait_session and session ~= self._wait_session then
+            if dbg then
+                io.stderr:write(string.format(
+                    "[dbg] WAIT_RESP ignore stray resp fd=%d sess=%s wait=%s pending=%s\n",
+                    self.fd, tostring(session), tostring(self._wait_session),
+                    tostring(self.pending_proto)))
+                io.stderr:flush()
+            end
             return 0
         end
         -- 业务/心跳响应:回写数据到 sync_data,然后回空闲
@@ -609,18 +675,10 @@ function M:relogin(new_account)
         end
     end
 
-    -- 重新发起 reqlogin(sdkToken 同样按目标登录服地址判定)
-    local reqlogin_args = {
-        account = self.login_web_data.account or "",
-        sdkToken = resolve_sdk_token(self),
-    }
-    if config.create_new_role then
-        reqlogin_args.serverId = config.server_id or 0
-        reqlogin_args.createNewRole = true
-    end
+    -- 重新发起 reqlogin(王国选择同样走 build_reqlogin_args,与首登一致)
+    local reqlogin_args = build_reqlogin_args(self, "relogin")
     self:_enqueue_request("reqlogin", reqlogin_args)
     self.status = M.STATE_WAIT_LOGIN
-    print("sproto_client relogin, account=" .. tostring(self.login_web_data.account))
 end
 
 ----------------------------------------------------------------------

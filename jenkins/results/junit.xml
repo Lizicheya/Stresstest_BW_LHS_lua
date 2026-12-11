@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="wrk-log-gate" tests="1" failures="0" errors="0" time="0.000" timestamp="2026-12-08T16:48:10">
+    <testcase name="wrk.xlsx.run" classname="wrk.stress" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

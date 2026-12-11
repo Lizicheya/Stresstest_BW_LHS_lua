@@ -11,9 +11,10 @@
 ---@field challengeLevel integer 挑战难度
 ---@field aliveNpcObjIds integer[] 存活的异兽场景对象 id 列表
 ---@field killedNpcCfgIds integer[] 已击杀的异兽配置 id 列表
----@field beHelpedNpcObjId integer 被帮助的异兽场景对象 id
 ---@field numBehelped integer 帮助异兽的次数
 ---@field joinAid integer 参与的联盟 id
+---@field beHelpedNpcObjIds integer[] 被帮助的异兽场景对象 id 列表
+---@field maxPassChallengeLevel integer 玩家历史通过的最高难度（跨轮次保留）
 
 ---@alias MonsterHuntInfo SPMonsterHuntInfo
 
@@ -21,8 +22,8 @@
 ---@class SPCompNpcData
 ---@field uid integer 成员 uid
 ---@field maxKilledNpcLv integer 该成员击杀的最高怪物等级
----@field helpNpcObjId integer 该成员请求帮助的 npcObjId
 ---@field challengeLevel integer 该成员选择的挑战难度
+---@field helpNpcObjIds integer[] 该成员请求帮助的 npcObjId 列表
 
 ---@alias CompNpcData SPCompNpcData
 

@@ -125,6 +125,19 @@
 
 ---@alias gainRadarProgressReward.response GainRadarProgressRewardResponse
 
+--- completeRadarEvent: 3407 完成雷达事件
+---@class CompleteRadarEventRequest
+---@field id integer id(雷达唯一id)
+---@field eventId integer id(雷达事件ID)
+
+---@alias completeRadarEvent.request CompleteRadarEventRequest
+
+--- completeRadarEvent: 3407
+---@class CompleteRadarEventResponse
+---@field ress SPComRes[] 获得的资源
+
+---@alias completeRadarEvent.response CompleteRadarEventResponse
+
 --- notifyRadarRefreshLv: 3451 雷达刷新等级提供给的奖励
 ---@class NotifyRadarRefreshLvRequest
 ---@field refreshLevel integer 刷新等级

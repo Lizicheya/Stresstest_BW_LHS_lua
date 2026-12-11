@@ -36,6 +36,7 @@ allianceProto.struct = [[
         notes 10: *ComMemberNote() # 联盟成员备注
         alliancePoint 11: ComPoint # 当前联盟集合点坐标
         isPlacePoint 12: boolean # 是否设置过联盟集合点
+        lastEnterManageTs 13: integer # 上次进入管理模式时间戳
     }    
 
     .ComSearchAllianceInfo { 
@@ -508,6 +509,29 @@ allianceProto.c2s = allianceProto.struct .. [[
         }
         response {
 
+        }
+    }
+    
+    batchAlterAllianceMemberRank 1645 { # 批量修改联盟成员等级
+        request {
+            users 1: *uint32
+            rank 2: uint32
+        }
+        response {
+        }
+    }
+    
+    enterAllianceManagementModel 1646 { # 进入联盟管理模式
+        request {
+        }
+        response {
+        }
+    }
+
+    exitAllianceManagementModel 1647 { # 退出联盟管理模式
+        request {
+        }
+        response {
         }
     }
 

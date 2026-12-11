@@ -7,7 +7,7 @@ allianceDuelProto.struct = [[
     }
 
     .ComActivityAllianceDuel {
-        actId 1: integer # 活动id 保留字段无用
+        actId 1: integer # 活动id
         state 2: integer # 活动阶段 1:预告 2开始 3结算 4结束
         isOver 3: boolean # 活动是否结束
         startTimestamp 4: integer # 活动开始时间戳
@@ -17,6 +17,8 @@ allianceDuelProto.struct = [[
         targetAid 8: integer # 匹配到的联盟
         param 9: ComActivityAllianceDuelParam # 活动参数
         nextTargetAid 10: integer # 下一轮匹配到的联盟
+        section 11: integer # 当前第几轮对决（跨服活动专用）
+        stage 12: integer # 当前对决阶段 1:开始 2:结算 (跨服活动专用）
     }
 
     .ComDuelDailyMvp {
@@ -53,7 +55,7 @@ allianceDuelProto.struct = [[
 allianceDuelProto.c2s = allianceDuelProto.struct .. [[
     allianceDuelGetTargetData 8481 {                        # 获取匹配对手信息
         request {
-
+            actId 0: uint32
         }
         response {
             aid 1: integer          # 联盟id
@@ -69,7 +71,8 @@ allianceDuelProto.c2s = allianceDuelProto.struct .. [[
 
     allianceDuelQueryRank 8482 {                            # 查询排行榜
         request {
-            rankCfgId 0: uint32                             # 排行榜配置id
+            actId 0: uint32
+            rankCfgId 1: uint32                             # 排行榜配置id
         }
         response {
             selfRank 0: integer                             # 自己的排名
@@ -80,7 +83,8 @@ allianceDuelProto.c2s = allianceDuelProto.struct .. [[
 
     allianceDuelGetStageAward 8483 {                        # 领取积分档位奖励
         request {
-            stageId 0: uint32
+            actId 0: uint32
+            stageId 1: uint32
         }
         response {
             stageId 0: uint32
@@ -90,7 +94,7 @@ allianceDuelProto.c2s = allianceDuelProto.struct .. [[
 
     allianceDuelMatchSituation 8484 {                    # 赛况
         request {
-
+            actId 0: uint32
         }
         response {
             aid2duelData 1: *ComDuelAllianceData(aid)    # 联盟对决信息
@@ -104,7 +108,7 @@ allianceDuelProto.c2s = allianceDuelProto.struct .. [[
 
     allianceDuelKillEnemy 8485 {                         # 杀敌日
         request {
-
+            actId 0: uint32
         }
         response {
             aid2duelData 1: *ComDuelAllianceData(aid)    # 联盟对决信息
@@ -117,17 +121,18 @@ allianceDuelProto.c2s = allianceDuelProto.struct .. [[
 
     allianceDuelGetMoveCastlePos 8486 {                  # 获取迁城坐标
         request {
-
+            actId 0: uint32
         }
         response {
             pos 1: ComPoint
             isDisband 2: boolean
+            targetServerId 3: integer
         }
     }
 
     allianceDuelGetYesterdayMatch 8487 {                 # 获取昨日赛况 
         request {
-
+            actId 0: uint32
         }
         response {
             aid2duelData 1: *ComDuelAllianceData(aid)    # 联盟对决信息

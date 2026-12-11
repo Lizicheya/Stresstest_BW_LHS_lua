@@ -11,15 +11,27 @@
 --- .ComActFishCacheDepthListItem
 ---@alias KvMap_SPComActFishCacheDepthListItem table<integer,integer[]> {[integer(id)]=integer[](fishCfgIdList)}
 
+--- .ComGuaranteeFish
+---@class SPComGuaranteeFish
+---@field fishCfgId integer
+---@field depthList integer[] 深度列表
+
+---@alias ComGuaranteeFish SPComGuaranteeFish
+
+--- .ComGuaranteeFish
+---@alias KvMap_SPComGuaranteeFish table<integer,integer[]> {[integer(fishCfgId)]=integer[](depthList)}
+
 --- .ComActFishCache
 ---@class SPComActFishCache
 ---@field pondType integer 钓鱼类型 1=普通钓饵 2=特质钓饵
----@field depthList table<integer, SPComActFishCacheDepthListItem>
+---@field depthList table<integer, SPComActFishCacheDepthListItem> 普通鱼池每个配置刷出来的鱼
 ---@field searchLight boolean 使用探照灯
 ---@field swimBladder boolean 使用感应鱼鳔
 ---@field fishHook boolean 使用特质鱼钩
 ---@field fishDetector boolean 使用水下探测器
 ---@field fishCfgId integer 使用水下探测器选择的鱼
+---@field guaranteeFish table<integer, SPComGuaranteeFish> 保底鱼池刷出的鱼
+---@field maxDepth integer 鱼钩可以到的最大深度
 
 ---@alias ComActFishCache SPComActFishCache
 

@@ -244,3 +244,14 @@
 ---@class UpgradeFurnitureResponse
 
 ---@alias upgradeFurniture.response UpgradeFurnitureResponse
+
+--- upgradeAllFurniture: 323 一键升级当前建筑家具
+---@class UpgradeAllFurnitureRequest
+---@field buildId integer 建筑唯一id
+
+---@alias upgradeAllFurniture.request UpgradeAllFurnitureRequest
+
+--- upgradeAllFurniture: 323
+---@class UpgradeAllFurnitureResponse
+
+---@alias upgradeAllFurniture.response UpgradeAllFurnitureResponse

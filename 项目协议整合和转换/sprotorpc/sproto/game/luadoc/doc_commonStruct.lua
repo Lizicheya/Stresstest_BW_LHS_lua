@@ -143,11 +143,9 @@
 ---@class SPComExclusiveEquipSkill
 ---@field slotId integer 技能槽id
 ---@field skillIds integer[] 技能id
+---@field cfgId integer 激活的配置id，就是 slotLv
 
 ---@alias ComExclusiveEquipSkill SPComExclusiveEquipSkill
-
---- .ComExclusiveEquipSkill
----@alias KvMap_SPComExclusiveEquipSkill table<integer,integer[]> {[integer(slotId)]=integer[](skillIds)}
 
 --- .ComHero
 ---@class SPComHero
@@ -189,6 +187,9 @@
 ---@field originalLv integer 原始等级
 ---@field lastResetLvTimeSec integer 上次重置等级的时间戳
 ---@field skillPower integer 技能战力 客户端用
+---@field honorLv integer 荣誉等级
+---@field exclusiveEquipLv integer 专属装备等级
+---@field exclusiveEquipSkills table<integer, SPComExclusiveEquipSkill> 专属装备技能
 
 ---@alias ComArenaHero SPComArenaHero
 
@@ -528,6 +529,7 @@
 ---@field permission integer 成员权限
 ---@field castleLv integer 主堡等级
 ---@field sex integer 性别
+---@field rankChangeTs integer 成员等级变更时间戳
 
 ---@alias ComAllianceMemberInfo SPComAllianceMemberInfo
 

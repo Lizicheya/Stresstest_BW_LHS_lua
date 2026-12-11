@@ -103,6 +103,16 @@ gainRadarProgressReward 3406 {    # 领取雷达进度奖励
     }
 }
 
+completeRadarEvent 3407 { # 完成雷达事件
+    request {
+        id 0: uint32                   # id(雷达唯一id)
+        eventId 1: uint32              # id(雷达事件ID)
+    }
+    response {
+        ress 0: *ComRes                 # 获得的资源
+    }
+}
+
 ]]
 
 radarProto.s2c = radarProto.struct .. [[

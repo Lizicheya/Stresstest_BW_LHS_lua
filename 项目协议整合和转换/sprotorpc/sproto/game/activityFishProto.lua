@@ -8,15 +8,23 @@ activityFishProto.struct = [[
         fishCfgIdList 1: *uint32     # 刷出来的鱼的配置id列表
     }
 
+    .ComGuaranteeFish {              # 保底鱼池刷出来的鱼
+        fishCfgId 0: uint32
+        depthList 1: *uint32         # 深度列表
+    }
+
     .ComActFishCache {               # 待钓的鱼的信息
         pondType 0: uint32           # 钓鱼类型 1=普通钓饵 2=特质钓饵
-        depthList 1: *ComActFishCacheDepthListItem(id)
+        depthList 1: *ComActFishCacheDepthListItem(id) # 普通鱼池每个配置刷出来的鱼
 
         searchLight 2: boolean       # 使用探照灯
         swimBladder 3: boolean       # 使用感应鱼鳔
         fishHook 4: boolean          # 使用特质鱼钩
         fishDetector 5: boolean      # 使用水下探测器
         fishCfgId 6: uint32          # 使用水下探测器选择的鱼
+
+        guaranteeFish 7: *ComGuaranteeFish(fishCfgId)  # 保底鱼池刷出的鱼
+        maxDepth 8: uint32           # 鱼钩可以到的最大深度
     }
 
     .ComFishGear {               # 渔具

@@ -561,6 +561,24 @@ playeInfoProto.struct = [[
         changes 2: *ComChampionshipDuelData(actId)
         removes 3: *integer
     }
+    
+    .ComSyncDataActivityAllianceDuel {
+        news 1: *ComActivityAllianceDuel(actId)
+        changes 2: *ComActivityAllianceDuel(actId)
+        removes 3: *integer
+    }
+    
+    .ComSyncActivityBlackGoldWar {
+        news 1: *ComActivityBlackGoldWar(actId)
+        changes 2: *ComActivityBlackGoldWar(actId)
+        removes 3: *integer
+    }
+
+    .ComSyncActivityDailySpecialOffer {
+        news 1: *ComActivityDailySpecialOffer(actId)
+        changes 2: *ComActivityDailySpecialOffer(actId)
+        removes 3: *integer
+    }
 ]]
 
 playeInfoProto.c2s = playeInfoProto.struct..[[
@@ -727,7 +745,7 @@ syncLoginData 22 {
         allianceHelp 160: ComPlayerAllianceHelp             # 玩家联盟帮助数据
         rebelInvasion 161: ComRebelInvasion                 # 叛军入侵
         rebelRaid 162: *ComRaidTask(taskId)                 # 叛军突袭 
-        allianceDuel 163: ComActivityAllianceDuel           # 联盟对决活动
+        allianceDuel 163: *ComActivityAllianceDuel(actId)   # 联盟对决活动
         payCumulative 164: *ComPayCumulative(goodsId)       # 购买礼包后，每日给奖励
         chatEmoji 165: *ComIntBool()                        # 聊天表情
         kingWarOfficialOpt 166: ComOfficialOpt              # 王战官职操作信息
@@ -751,6 +769,12 @@ syncLoginData 22 {
         innerCityRegion 184: ComInnerCityRegion             # 收复区域
         innerCityRevival 185: ComInnerCityRevival           # 复兴城镇
         activityAllianceHelp 186: ComActivityAllianceHelp   # 联盟帮助活动
+        activityMapBuild 187: *ComActivityMapBuild(actId)   # 领地竞赛活动
+        allianceWelfare 188: ComAllianceWelfare             # 联盟管理福利
+        activityBlackGoldWar 189: *ComActivityBlackGoldWar(actId) # 黑金战场活动
+        actAllianceTask 190: *ComActAllianceTask(actId)     # 联盟力量活动
+        activityDailySpecialOffer 191: *ComActivityDailySpecialOffer(actId) # 每日特惠活动
+        actAllianceTaskJoinAids 192: *ComActAllianceTaskJoinAids(actId)     # 参与活动的联盟的id信息
     }
 }
 
@@ -909,7 +933,7 @@ syncPlayerInfo 23 {                                         # 同步玩家数据
         allianceHelp 160: ComPlayerAllianceHelp             # 玩家联盟帮助数据
         rebelInvasion 161: ComSyncDataRebelInvasion         # 叛军入侵
         rebelRaid 162: ComSyncDataRebelRaid                 # 叛军突袭 
-        allianceDuel 163: ComActivityAllianceDuel           # 联盟对决活动
+        allianceDuel 163: ComSyncDataActivityAllianceDuel   # 联盟对决活动
         payCumulative 164: ComSyncPayCumulative             # 购买礼包后，每日给奖励
         chatEmoji 165: ComSyncDataChatEmoji                 # 聊天表情
         kingWarOfficialOpt 166: ComSyncOfficialOpt          # 王战官职操作信息
@@ -933,6 +957,13 @@ syncPlayerInfo 23 {                                         # 同步玩家数据
         innerCityRegion 184: ComSyncDataInnerCityRegion     # 收复区域
         innerCityRevival 185: ComSyncInnerCityRevival       # 复兴城镇
         activityAllianceHelp 186: ComActivityAllianceHelp   # 联盟帮助活动
+        activityMapBuild 187: ComSyncActivityMapBuild       # 领地竞赛活动
+        allianceWelfare 188: ComAllianceWelfare             # 联盟管理福利
+        activityBlackGoldWar 189: ComSyncActivityBlackGoldWar # 黑金战场活动
+        actAllianceTask 190: ComSyncActAllianceTask         # 联盟力量活动
+        activityDailySpecialOffer 191: ComSyncActivityDailySpecialOffer # 每日特惠活动
+        actAllianceTaskJoinAids 192: ComSyncActAllianceTaskJoinAids     # 参与活动的联盟的id信息
+
     }
 }
 

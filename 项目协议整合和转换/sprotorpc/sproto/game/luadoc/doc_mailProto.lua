@@ -83,6 +83,12 @@
 --- .ComMailKingWarRoyalMail
 ---@alias KvMap_SPComMailKingWarRoyalMail table<string,string> {[string(title)]=string(content)}
 
+--- .ComActivityMapBuildTaskMail
+---@class SPComActivityMapBuildTaskMail
+---@field buildLv integer 领地等级
+
+---@alias ComActivityMapBuildTaskMail SPComActivityMapBuildTaskMail
+
 --- .ComMailShowData
 ---@class SPComMailShowData
 ---@field welCome SPComMailUniversal 欢迎邮件
@@ -178,6 +184,7 @@
 ---@field actFishAllianceReward SPComActFishAllianceRewardMailData 钓鱼联盟宴会奖励邮件
 ---@field kingWarRoyalMail SPComMailKingWarRoyalMail 王战国王服务器邮件
 ---@field strongholdAllianceAward SPComStrongholdAllianceAward 据点联盟战功奖励邮件
+---@field activityMapBuild SPComActivityMapBuildTaskMail 城市竞赛邮件
 
 ---@alias ComMailShowData SPComMailShowData
 
@@ -625,6 +632,7 @@
 ---@field x integer
 ---@field y integer
 ---@field text string
+---@field sceneId integer
 
 ---@alias ComAllianceMarkMail SPComAllianceMarkMail
 

@@ -753,6 +753,30 @@
 
 ---@alias ComSyncChampionshipDuelData SPComSyncChampionshipDuelData
 
+--- .ComSyncDataActivityAllianceDuel
+---@class SPComSyncDataActivityAllianceDuel
+---@field news table<integer, SPComActivityAllianceDuel>
+---@field changes table<integer, SPComActivityAllianceDuel>
+---@field removes integer[]
+
+---@alias ComSyncDataActivityAllianceDuel SPComSyncDataActivityAllianceDuel
+
+--- .ComSyncActivityBlackGoldWar
+---@class SPComSyncActivityBlackGoldWar
+---@field news table<integer, SPComActivityBlackGoldWar>
+---@field changes table<integer, SPComActivityBlackGoldWar>
+---@field removes integer[]
+
+---@alias ComSyncActivityBlackGoldWar SPComSyncActivityBlackGoldWar
+
+--- .ComSyncActivityDailySpecialOffer
+---@class SPComSyncActivityDailySpecialOffer
+---@field news table<integer, SPComActivityDailySpecialOffer>
+---@field changes table<integer, SPComActivityDailySpecialOffer>
+---@field removes integer[]
+
+---@alias ComSyncActivityDailySpecialOffer SPComSyncActivityDailySpecialOffer
+
 --- syncLoginData: 22
 ---@class SyncLoginDataRequest
 ---@field serverTime number 服务器时间
@@ -910,7 +934,7 @@
 ---@field allianceHelp SPComPlayerAllianceHelp 玩家联盟帮助数据
 ---@field rebelInvasion SPComRebelInvasion 叛军入侵
 ---@field rebelRaid table<integer, SPComRaidTask> 叛军突袭
----@field allianceDuel SPComActivityAllianceDuel 联盟对决活动
+---@field allianceDuel table<integer, SPComActivityAllianceDuel> 联盟对决活动
 ---@field payCumulative table<integer, SPComPayCumulative> 购买礼包后，每日给奖励
 ---@field chatEmoji KvMap_SPComIntBool 聊天表情
 ---@field kingWarOfficialOpt SPComOfficialOpt 王战官职操作信息
@@ -934,6 +958,12 @@
 ---@field innerCityRegion SPComInnerCityRegion 收复区域
 ---@field innerCityRevival SPComInnerCityRevival 复兴城镇
 ---@field activityAllianceHelp SPComActivityAllianceHelp 联盟帮助活动
+---@field activityMapBuild table<integer, SPComActivityMapBuild> 领地竞赛活动
+---@field allianceWelfare SPComAllianceWelfare 联盟管理福利
+---@field activityBlackGoldWar table<integer, SPComActivityBlackGoldWar> 黑金战场活动
+---@field actAllianceTask table<integer, SPComActAllianceTask> 联盟力量活动
+---@field activityDailySpecialOffer table<integer, SPComActivityDailySpecialOffer> 每日特惠活动
+---@field actAllianceTaskJoinAids table<integer, SPComActAllianceTaskJoinAids> 参与活动的联盟的id信息
 
 ---@alias syncLoginData.request SyncLoginDataRequest
 
@@ -1094,7 +1124,7 @@
 ---@field allianceHelp SPComPlayerAllianceHelp 玩家联盟帮助数据
 ---@field rebelInvasion SPComSyncDataRebelInvasion 叛军入侵
 ---@field rebelRaid SPComSyncDataRebelRaid 叛军突袭
----@field allianceDuel SPComActivityAllianceDuel 联盟对决活动
+---@field allianceDuel SPComSyncDataActivityAllianceDuel 联盟对决活动
 ---@field payCumulative SPComSyncPayCumulative 购买礼包后，每日给奖励
 ---@field chatEmoji SPComSyncDataChatEmoji 聊天表情
 ---@field kingWarOfficialOpt SPComSyncOfficialOpt 王战官职操作信息
@@ -1118,6 +1148,12 @@
 ---@field innerCityRegion SPComSyncDataInnerCityRegion 收复区域
 ---@field innerCityRevival SPComSyncInnerCityRevival 复兴城镇
 ---@field activityAllianceHelp SPComActivityAllianceHelp 联盟帮助活动
+---@field activityMapBuild SPComSyncActivityMapBuild 领地竞赛活动
+---@field allianceWelfare SPComAllianceWelfare 联盟管理福利
+---@field activityBlackGoldWar SPComSyncActivityBlackGoldWar 黑金战场活动
+---@field actAllianceTask SPComSyncActAllianceTask 联盟力量活动
+---@field activityDailySpecialOffer SPComSyncActivityDailySpecialOffer 每日特惠活动
+---@field actAllianceTaskJoinAids SPComSyncActAllianceTaskJoinAids 参与活动的联盟的id信息
 
 ---@alias syncPlayerInfo.request SyncPlayerInfoRequest
 

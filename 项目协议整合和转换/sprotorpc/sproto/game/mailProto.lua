@@ -56,6 +56,10 @@ mailProto.struct = [[
         content 1: string        # 邮件内容
     }
 
+    .ComActivityMapBuildTaskMail {       # 领地竞赛邮件信息
+        buildLv 0: integer       # 领地等级
+    }
+
     #发送给客户端的邮件内容
     .ComMailShowData {
         welCome 0: ComMailUniversal              #欢迎邮件
@@ -156,6 +160,7 @@ mailProto.struct = [[
 
         kingWarRoyalMail 91: ComMailKingWarRoyalMail # 王战国王服务器邮件
         strongholdAllianceAward 92: ComStrongholdAllianceAward # 据点联盟战功奖励邮件
+        activityMapBuild 93: ComActivityMapBuildTaskMail # 城市竞赛邮件
     }
 
     #通用内容(不带任何参数)
@@ -522,6 +527,7 @@ mailProto.struct = [[
         x 3: integer
         y 4: integer
         text 5: string
+        sceneId 6: integer
     }
 
     .ComSiegeReserve {

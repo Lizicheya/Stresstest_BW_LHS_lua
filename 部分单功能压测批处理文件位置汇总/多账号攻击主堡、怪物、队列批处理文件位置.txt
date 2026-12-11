@@ -1,0 +1,5 @@
+上一级目录下;
+
+run_test_multi_attack.bat
+
+修改并发数与线程数文件位置：E:\LuaYaCe\wrk_tcp\game_bw\test\test_const.lua中    local C中      multi 部分

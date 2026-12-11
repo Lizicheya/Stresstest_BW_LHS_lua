@@ -13,6 +13,7 @@
 ---@field abbName string 联盟简称
 ---@field serverId integer 服务器id
 ---@field gloryLv integer 赛季荣耀等级
+---@field sex integer 性别
 
 ---@alias ComRankPlayer SPComRankPlayer
 

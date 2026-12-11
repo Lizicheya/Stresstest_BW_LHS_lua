@@ -269,6 +269,16 @@ local protoFiles = {
     "sproto.game.activityAllianceHelpProto",
     -- 联盟任务 9241 ~ 9270
     "sproto.game.activityAllianceTaskProto",
+    -- 领地竞赛活动 9271 ~ 9300
+    "sproto.game.activityMapBuildProto",
+    -- 联盟福利 9301 ~ 9310
+    "sproto.game.allianceWelfareProto",
+    -- 英雄荣誉殿堂 9311 ~ 9340
+    "sproto.game.heroHonorProto",
+    -- IM 聊天模块 9341~9400
+    "sproto.game.imProto",
+    -- 每日特惠活动 9401 ~ 9410
+    "sproto.game.activityDailySpecialOfferProto",
 }
 
 return protoFiles

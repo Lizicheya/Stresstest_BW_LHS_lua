@@ -80,6 +80,14 @@
 
 ---@alias ComActFishAllianceRewardAllianceUserGiftLog SPComActFishAllianceRewardAllianceUserGiftLog
 
+--- .ComActFishAllianceRewardAllianceTable
+---@class SPComActFishAllianceRewardAllianceTable
+---@field buildId integer 联盟餐桌建筑动态id
+---@field buildCfgId integer 联盟餐桌建筑配置id
+---@field fromUid integer 玩家uid，如果是玩家购买礼包刷的才有
+
+---@alias ComActFishAllianceRewardAllianceTable SPComActFishAllianceRewardAllianceTable
+
 --- reqActFishAllianceReward: 8951 请求活动钓鱼联盟宴会排行榜奖励
 ---@class ReqActFishAllianceRewardRequest
 ---@field actId integer 活动id
@@ -106,6 +114,7 @@
 --- reqGiftTableLog: 8953 请求加餐记录
 ---@class ReqGiftTableLogRequest
 ---@field actId integer 活动id
+---@field aid integer 联盟id
 
 ---@alias reqGiftTableLog.request ReqGiftTableLogRequest
 
@@ -145,3 +154,29 @@
 ---@field list SPComActFishAllianceRewardAllianceUserGiftLog[]
 
 ---@alias reqUserGainGiftLog.response ReqUserGainGiftLogResponse
+
+--- searchAllianceFishBuild: 8956 搜索联盟宴会建筑
+---@class SearchAllianceFishBuildRequest
+---@field actId integer 活动id
+---@field aid integer 联盟id
+
+---@alias searchAllianceFishBuild.request SearchAllianceFishBuildRequest
+
+--- searchAllianceFishBuild: 8956
+---@class SearchAllianceFishBuildResponse
+---@field pos SPComPoint
+
+---@alias searchAllianceFishBuild.response SearchAllianceFishBuildResponse
+
+--- searchAllianceFishTable: 8957 搜索可就餐联盟宴会餐桌
+---@class SearchAllianceFishTableRequest
+---@field actId integer 活动id
+---@field aid integer 联盟id
+
+---@alias searchAllianceFishTable.request SearchAllianceFishTableRequest
+
+--- searchAllianceFishTable: 8957
+---@class SearchAllianceFishTableResponse
+---@field list table<integer, SPComActFishAllianceRewardAllianceTable>
+
+---@alias searchAllianceFishTable.response SearchAllianceFishTableResponse

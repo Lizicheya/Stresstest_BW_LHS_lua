@@ -1,0 +1,3 @@
+将c2s.sproto   和     s2c.sproto 中最新内容   替换到E:\LuaYaCe\wrk_tcp\lualib\protocol 路径下的  同名 proto文件中  （因为项目读取协议是读取的.proto文件）
+
+最好是把 c2s.sproto   和     s2c.sproto也复制一份放到E:\LuaYaCe\wrk_tcp\lualib\protocol 路径下；方便后续核对处理

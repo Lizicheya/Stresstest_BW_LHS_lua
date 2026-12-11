@@ -6,6 +6,7 @@
 ---@field id integer 技能配置表id
 ---@field isAct boolean 技能是否激活
 ---@field ts integer 时间戳 0表示技能点没有增长 大于0表示技能点开始增长的时间戳
+---@field isCanActive boolean 技能是否可以激活
 
 ---@alias ComResidentSkill SPComResidentSkill
 

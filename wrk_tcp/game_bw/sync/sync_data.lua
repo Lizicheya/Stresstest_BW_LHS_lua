@@ -117,6 +117,10 @@ function SyncData.new()
     self.items = {}               -- 物品表: itemId -> info
     self.queues = {}              -- 队列表
     self.radar_events = {}        -- 雷达事件表
+    -- 暗影任务:dailyShadowTasks.taskList -> shadow_tasks{taskId->ComShadowTask}
+    --           dailyShadowBase -> shadow_base(单结构:openStar/dayRobTimes/...)
+    self.shadow_tasks = {}        -- 暗影任务表: taskId -> ComShadowTask
+    self.shadow_base = {}         -- 暗影任务基础数据(单结构)
     self.techs = {}               -- 科技表
     self.alliance = {}            -- 联盟信息
     self.troops = {}              -- 自己的部队表: troopId -> info
@@ -177,8 +181,17 @@ function SyncData:update_sync_module_data(sproto_name, source_dict, target_key, 
     -- 统一遍历:news/changes/removes 既可能是数组,也可能是 sproto map
     local function apply(container, mode)
         if type(container) ~= "table" then return end
+        -- removes 常声明为 *integer(纯数组):k 是下标、值本身才是要删的业务键。
+        -- 若继续用 entry_key 会退回 fallback=k(1,2,3...),删错目标(既有缺陷)。
+        -- 仅对「REMOVE + 纯数组」按值取键,其余(news/changes/map 形态)行为不变。
+        local is_array = (#container > 0)
         for k, item in pairs(container) do
-            local key = entry_key(item, k, check_key)
+            local key
+            if mode == REMOVE and is_array then
+                key = item
+            else
+                key = entry_key(item, k, check_key)
+            end
             if key ~= nil then
                 if mode == REMOVE then
                     target[key] = nil
@@ -299,6 +312,16 @@ function SyncData:merge_stat_map(target_key, list)
     self[target_key] = target
 end
 
+-- 单结构(非 news/changes/removes 的普通对象,如 ComDailyShadowBase)落地:
+-- 重建目标表并浅拷贝,避免残留上一次登录的旧字段。
+function SyncData:merge_struct(target_key, struct)
+    local target = {}
+    if type(struct) == "table" then
+        for k, v in pairs(struct) do target[k] = v end
+    end
+    self[target_key] = target
+end
+
 function SyncData:handle_sync_login_data(msg)
     if type(msg) ~= "table" then return end
 
@@ -326,6 +349,14 @@ function SyncData:handle_sync_login_data(msg)
     self:merge_snapshot("queues",        msg.queue,        "queueCfgId")
     self:merge_snapshot("techs",         msg.technology,   "id")
     self:merge_snapshot("radar_events",  msg.radarEvents,  "id")
+
+    -- 暗影任务:全量包 dailyShadowTasks 是嵌套结构 ComDailyShadowTasks,
+    -- 真正的任务表在其 .taskList(*ComShadowTask(id)) 里,再按 id 重建映射。
+    local shadow_tasks = type(msg.dailyShadowTasks) == "table"
+        and msg.dailyShadowTasks.taskList or nil
+    self:merge_snapshot("shadow_tasks", shadow_tasks, "id")
+    -- dailyShadowBase 是单结构(非 news/changes/removes),用浅拷贝重建。
+    self:merge_struct("shadow_base", msg.dailyShadowBase)
 
     -- 属性表(*ComIntInt):带兵上限等场景出征参数来源
     self:merge_stat_map("attributes", msg.attribute)
@@ -374,6 +405,18 @@ function SyncData:handle_sync_player_info(msg)
     end
     if msg.radarEvents then
         self:update_sync_module_data("ComSyncRadarEvent", msg.radarEvents, "radar_events", "id")
+    end
+
+    -- 暗影任务增量:ComSyncDailyShadowTasks 把 news/changes/removes 包在 .taskList 里,
+    -- 取出这层后复用通用增删改引擎;key 为任务 id。
+    local shadow_payload = type(msg.dailyShadowTasks) == "table"
+        and msg.dailyShadowTasks.taskList or nil
+    if type(shadow_payload) == "table" then
+        self:update_sync_module_data("ComShadowTask", shadow_payload, "shadow_tasks", "id")
+    end
+    -- base 单结构:跟随增量包一起下发时用浅拷贝覆盖(只更新出现的字段,不重建)。
+    if type(msg.dailyShadowBase) == "table" then
+        for k, v in pairs(msg.dailyShadowBase) do self.shadow_base[k] = v end
     end
 
     if type(msg.attribute) == "table" then
@@ -437,6 +480,21 @@ end
 -- 雷达事件同步
 function SyncData:update_radar_events(_, source_dict, check_key)
     self:update_sync_module_data(nil, source_dict, "radar_events", check_key or "id")
+end
+
+-- 暗影任务同步:兼容 dictUpdate 路由。source_dict 既可直接是 news/changes/removes,
+-- 也可是 { taskList = {news/changes/removes} }(协议 ComSyncDailyShadowTasks 的形状)。
+function SyncData:update_shadow_tasks(_, source_dict, check_key)
+    if type(source_dict) ~= "table" then return end
+    local payload = source_dict
+    if type(source_dict.taskList) == "table" then payload = source_dict.taskList end
+    self:update_sync_module_data("ComShadowTask", payload, "shadow_tasks", check_key or "id")
+end
+
+-- 暗影任务基础数据同步(单结构浅拷贝)
+function SyncData:update_shadow_base(_, source_dict)
+    if type(source_dict) ~= "table" then return end
+    for k, v in pairs(source_dict) do self.shadow_base[k] = v end
 end
 
 -- 科技同步
@@ -534,6 +592,33 @@ end
 -- 取雷达事件
 function SyncData:get_radar_events()
     return self.radar_events
+end
+
+-- 取全部暗影任务(taskId -> ComShadowTask)
+function SyncData:get_shadow_tasks()
+    return self.shadow_tasks
+end
+
+-- 取指定暗影任务
+function SyncData:get_shadow_task(task_id)
+    return self.shadow_tasks[task_id]
+end
+
+-- 按状态取暗影任务列表(status:0未开始/1进行中/2完成未领/3完成已领;nil=全部)
+function SyncData:get_shadow_tasks_by_status(status)
+    if status == nil then return self.shadow_tasks end
+    local out = {}
+    for id, t in pairs(self.shadow_tasks) do
+        if type(t) == "table" and tonumber(t.status) == tonumber(status) then
+            out[id] = t
+        end
+    end
+    return out
+end
+
+-- 取暗影任务基础数据(openStar/dayRobTimes/dayHelpTimes 等)
+function SyncData:get_shadow_base()
+    return self.shadow_base
 end
 
 -- 取科技等级

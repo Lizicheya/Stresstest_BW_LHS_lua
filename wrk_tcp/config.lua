@@ -17,9 +17,9 @@ end
 -- 压测全局配置表:定义连接数、时长、线程、超时与目标地址等参数
 local config = {
     connections = 20,      -- 并发连接数
-    duration = 600,          -- 压测持续时长(秒,作为上限;全部用例提前跑完时可提前结束)
+    duration = 6000,          -- 压测持续时长(秒,作为上限;全部用例提前跑完时可提前结束)
     early_stop = true,       -- 全部连接业务用例完成后是否提前结束压测(false 恢复死等完整时长)
-    total_accounts = 98,    -- 压测账号总数(>0 时连接跑完一个账号自动换下一个,直至配额用尽;0=每连接仅 1 个账号)
+    total_accounts = 400,    -- 压测账号总数(>0 时连接跑完一个账号自动换下一个,直至配额用尽;0=每连接仅 1 个账号)
     threads = 4,          -- 工作线程数
     timeout = 8000,        -- 单次请求超时时间(毫秒)
 
@@ -28,14 +28,14 @@ local config = {
     host = "10.0.0.142",    -- 目标主机地址(真实游戏网关)
     -- port = 8007,            -- 目标主机端口；登录服端口(reqlogin 在此发,响应后 reconnect 切到网关发 reqAuth)   ---虎生服
     -- port = 8007,            -- -李虎生
-    port = 8005,               ---先习服
-    -- port = 8011,               ---SDK服
+    -- port = 8005,               ---先习服
+    port = 8011,               ---SDK服
 
     -- GM Web(cheat) 服务器:对应 WebHost("10.0.0.142", 9007)
     -- cheat_task.curl_cheat 向该地址 POST JSON 作弊请求
     -- cheat_host = "10.0.0.142:9007",        --虎生服
-    cheat_host = "10.0.0.142:9005",           --先习服
-    -- cheat_host = "10.0.0.142:9011",           --SDK服
+    -- cheat_host = "10.0.0.142:9005",           --先习服
+    cheat_host = "10.0.0.142:9011",           --SDK服
 
     -- 账号文件配置(对应原项目 aow_test_config.py LoginLSTaskSet)
     -- 文件格式: 第0行 Record time, 第1行起每行 JSON {"user":"B202",...}
@@ -46,6 +46,19 @@ local config = {
     -- 网关地址:若 reqlogin 响应返回 gatewayHost/gatewayPort 则用返回值,否则用此默认值
     gateway_host = "127.0.0.1",
     gateway_port = 17793,
+
+    ----------------------------------------------------------------------------------------------------------------------
+    -- 王国(服务器)选择 =====
+    --注意 ！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！！
+    -- 想要修改新号进入的王国；需要先修改E:\LuaYaCe\wrk_tcp\game_bw\config.lua中的create_new_role和server_id = 2,
+    -- 实际只有上述文件的修改有效，其他的均无效
+    -------------------------------------------------------------------------------------------------------------------
+
+    -- "王国"在游戏里即服务器,协议字段是 reqlogin.serverId(账号文件 robot/*.txt 里的 kingdomId)。
+    -- 登录默认不指定王国:沿用账号绑定的王国(服务端按 account 决定),此时不发 serverId。
+    --下述两个王国配置无效；只走E:\LuaYaCe\wrk_tcp\game_bw\config.lua的配置
+    kingdom_id = 2,              -- 指定进入的王国 id,0=不指定
+    use_account_kingdom = true, -- 是否逐账号使用账号文件中的 kingdomId
 
     -- 协议用例模板文件(xlsx):protocol_task 从该路径加载用例
     protocol_template_path = "game_bw/protocol/protocol_model-lhs.xlsx",
@@ -160,5 +173,57 @@ end
 
 -- 常量表一并暴露出去:game_bw/config.lua 合并后,驱动器可 require "config".test_const 取用
 config.test_const = TEST_CONST
+
+-------------------------------------------------------------------------------------------
+-- Jenkins 压测 Job 通用参数覆盖(WRK_JOB_*)
+-- 刻意放在 WRK_MAIN_ENTRY 分支之外:xlsx 主路径(main_bw)不设 WRK_MAIN_ENTRY,
+-- 只有写在这里 host/port/cheat_host/模板/账号/账号总数/连接数/线程数才会真正生效。
+-- 环境变量由 wrk_tcp/run_jenkins_preprocess.bat 注入;未设置时行为与原来完全一致。
+-------------------------------------------------------------------------------------------
+local function job_env(name)
+    local v = os.getenv(name)
+    if v and v ~= "" then return v end
+    return nil
+end
+
+local job_active = false
+local jhost = job_env("WRK_JOB_HOST")
+if jhost then config.host = jhost; job_active = true end
+local jport = tonumber(job_env("WRK_JOB_PORT") or "")
+if jport then config.port = jport; job_active = true end
+local jcheat = job_env("WRK_JOB_CHEAT_HOST")
+if jcheat then config.cheat_host = jcheat; job_active = true end
+local jtpl = job_env("WRK_JOB_TEMPLATE")
+if jtpl then config.protocol_template_path = jtpl; job_active = true end
+local jacct = job_env("WRK_JOB_ACCOUNT_FILE")
+if jacct then config.user_ids_file = jacct; job_active = true end
+-- CONNS 参数映射到账号轮换总数(total_accounts),不是并发连接数。
+-- 并发连接数只在 WRK_JOB_CONNECTIONS 显式给出时才覆盖(单账号模式强制 1),否则沿用配置默认值。
+local jtotal = tonumber(job_env("WRK_JOB_TOTAL_ACCOUNTS") or "")
+if jtotal then
+    config.total_accounts = math.max(0, math.floor(jtotal))
+    job_active = true
+end
+local jconns = tonumber(job_env("WRK_JOB_CONNECTIONS") or "")
+if jconns then
+    config.connections = math.max(1, math.floor(jconns))
+    job_active = true
+end
+local jthreads = tonumber(job_env("WRK_JOB_THREADS") or "")
+if jthreads then config.threads = math.max(1, math.floor(jthreads)); job_active = true end
+if job_active then
+    -- 压回也只在 Jenkins 传参时执行:原 run_wrk.bat 路径连这行判断都不走,行为完全不变
+    if config.threads > config.connections then
+        print(string.format("[config] 线程数 %d > 连接数 %d,已压回 %d",
+            config.threads, config.connections, config.connections))
+        config.threads = config.connections
+    end
+    config.loginAddr = config.host .. ":" .. tostring(config.port)
+    -- 打印生效值供门禁核对:证明参数真的进入了压测进程,而不只是 Jenkins 表单里的数字
+    print(string.format("[config] JOB PARAMS host=%s port=%s cheat=%s template=%s account=%s total=%s conns=%s threads=%s",
+        tostring(config.host), tostring(config.port), tostring(config.cheat_host),
+        tostring(config.protocol_template_path), tostring(config.user_ids_file),
+        tostring(config.total_accounts), tostring(config.connections), tostring(config.threads)))
+end
 
 return config
